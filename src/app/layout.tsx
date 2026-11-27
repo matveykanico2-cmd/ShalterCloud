@@ -11,6 +11,11 @@ const THEME_SCRIPT = `try{var t=localStorage.getItem("shalter:theme");document.d
 export const metadata: Metadata = {
   title: "Shalter Cloud",
   description: "Share photos, videos and stories with your community.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [{ url: "/icon.png", type: "image/png", sizes: "512x512" }],
+    apple: [{ url: "/apple-icon.png", type: "image/png", sizes: "180x180" }],
+  },
 };
 
 export const viewport: Viewport = {

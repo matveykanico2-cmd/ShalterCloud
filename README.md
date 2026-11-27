@@ -16,6 +16,21 @@ npm run dev      # then open http://localhost:3000
 
 The seed command is for local development only and creates disposable test fixtures; do not run it against a production database.
 
+## Docker deployment
+
+Build and run the production image with persistent SQLite and media volumes:
+
+```bash
+docker build -t shalter-cloud .
+docker run --rm -p 3000:3000 \
+  -v shalter-cloud-data:/app/data \
+  -v shalter-cloud-uploads:/app/uploads \
+  --env-file .env.local \
+  shalter-cloud
+```
+
+Set `AUTH_JWT_SECRET`, `SNAPGRAM_DB=/app/data/snapgram.db` and provider variables from `.env.example` in `.env.local`. The image uses Next standalone output, runs as the unprivileged `node` user, and keeps database/media data outside the image.
+
 ## SQLite backup and restore
 
 Create a consistent snapshot without stopping the app:
@@ -51,6 +66,13 @@ npm run db:restore -- --in backups/snapgram.sqlite --confirm
 - `src/app/(auth)/**` — log in and sign up pages
 - `src/components/**` — UI components
 - `scripts/seed.mjs` — demo data
+
+## Engineering status
+
+- `docs/FEATURE_PARITY.md` — evidence-based feature matrix with screens, routes, storage, status and acceptance gaps.
+- `docs/IMPLEMENTATION_STATUS.md` — audit snapshot, commands and next executable work.
+- `npm run test:e2e` — Chromium Playwright smoke tests for responsive login and UI registration.
+- Push notifications are available through `/api/push/*` and the account settings screen when VAPID variables from `.env.example` are configured.
 
 ## Phase 1 — Blink statement parser
 

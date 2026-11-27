@@ -2,6 +2,7 @@ import "server-only";
 import type { SQLInputValue } from "node:sqlite";
 import { all, get, run, now } from "./db";
 import type { Comment, FollowUser, Media, Post, UserLite } from "@/lib/types";
+import { sendPushToUser } from "./push";
 
 type UserCols = { uid: number; username: string; name: string; avatar: string | null; verified: number };
 
@@ -164,6 +165,7 @@ export function notify(userId: number, actorId: number, type: string, postId: nu
     text,
     now(),
   );
+  void sendPushToUser(userId, { title: "Shalter Cloud", body: text || `New ${type} notification`, type, url: postId ? `/p/${postId}` : "/notifications", tag: `${type}:${postId ?? userId}` });
 }
 
 export function unnotify(userId: number, actorId: number, type: string, postId: number | null = null) {

@@ -1,0 +1,15 @@
+node_modules
+.next
+data
+uploads
+.git
+.github
+.playwright-mcp
+coverage
+test-results
+*.log
+.env*
+!/.env.example
+README.md
+AGENTS.md
+SHALTERCLOUD_AI_TASK.md

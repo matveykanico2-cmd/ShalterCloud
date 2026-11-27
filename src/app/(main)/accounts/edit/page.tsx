@@ -9,6 +9,12 @@ import type { Me } from "@/lib/types";
 import { useApp } from "@/components/app-context";
 import { Avatar, OptionsMenu, PrimaryButton } from "@/components/ui";
 
+function vapidKeyToBytes(value: string) {
+  const padding = "=".repeat((4 - (value.length % 4)) % 4);
+  const raw = atob(`${value}${padding}`.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from([...raw].map((character) => character.charCodeAt(0)));
+}
+
 export default function EditProfilePage() {
   const { me, setMe, toast } = useApp();
   const router = useRouter();
@@ -35,6 +41,8 @@ export default function EditProfilePage() {
   const [twoFactorSecret, setTwoFactorSecret] = useState<string | null>(null);
   const [twoFactorCode, setTwoFactorCode] = useState("");
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [pushEndpoints, setPushEndpoints] = useState<string[]>([]);
+  const [pushBusy, setPushBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -55,6 +63,9 @@ export default function EditProfilePage() {
       .catch(() => undefined);
     api<typeof contactSync>("/api/me/contacts")
       .then(setContactSync)
+      .catch(() => undefined);
+    api<{ endpoints: string[] }>("/api/push/endpoints")
+      .then((result) => setPushEndpoints(result.endpoints))
       .catch(() => undefined);
   }, [me.username]);
 
@@ -80,6 +91,38 @@ export default function EditProfilePage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const enablePush = async () => {
+    setPushBusy(true);
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || typeof Notification === "undefined") throw new Error("This browser does not support push notifications.");
+      if (!window.isSecureContext) throw new Error("Push notifications require HTTPS.");
+      const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("Notification permission was not granted.");
+      const { publicKey } = await api<{ publicKey: string }>("/api/push/vapid-public-key");
+      if (!publicKey) throw new Error("Push is not configured on this server yet.");
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidKeyToBytes(publicKey) });
+      await api("/api/push/subscribe", { method: "POST", body: { subscription: subscription.toJSON() } });
+      setPushEndpoints([subscription.endpoint]);
+      toast("Push notifications enabled.");
+    } catch (err) { toast((err as Error).message); }
+    finally { setPushBusy(false); }
+  };
+
+  const disablePush = async () => {
+    setPushBusy(true);
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = await registration?.pushManager.getSubscription();
+      await api("/api/push/unsubscribe", { method: "POST", body: { endpoint: subscription?.endpoint } });
+      await subscription?.unsubscribe();
+      setPushEndpoints([]);
+      toast("Push notifications disabled.");
+    } catch (err) { toast((err as Error).message); }
+    finally { setPushBusy(false); }
   };
 
   const uploadPhoto = async (file: File | undefined) => {
@@ -347,6 +390,15 @@ export default function EditProfilePage() {
           </PrimaryButton>
         </div>
       </form>
+
+      <section className="mt-12 border-t border-separator pt-8">
+        <h2 className="text-lg font-bold">Push notifications</h2>
+        <p className="mt-1 text-sm text-muted">Allow Shalter Cloud to notify this device about messages, activity and security events.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {pushEndpoints.length > 0 ? <button type="button" disabled={pushBusy} onClick={disablePush} className="rounded-xl bg-secondary px-4 py-3 text-sm font-semibold">{pushBusy ? "Updating..." : "Disable on this device"}</button> : <PrimaryButton type="button" disabled={pushBusy} onClick={enablePush}>{pushBusy ? "Enabling..." : "Enable push notifications"}</PrimaryButton>}
+          <span className="text-sm text-muted">{pushEndpoints.length > 0 ? "This device is subscribed." : "Not enabled on this device."}</span>
+        </div>
+      </section>
 
       <section className="mt-12 border-t border-separator pt-8">
         <div className="mb-4 flex items-center justify-between gap-4">
