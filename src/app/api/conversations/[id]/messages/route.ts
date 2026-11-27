@@ -1,8 +1,9 @@
 import { route, intParam, jsonBody, HttpError } from "@/lib/server/http";
-import { run } from "@/lib/server/db";
+import { all, run } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/auth";
 import { loadMessages, messageIds, otherLastRead, otherMember, sendRichMessage } from "@/lib/server/dm";
 import { saveUpload } from "@/lib/server/media";
+import { broadcastToUsers } from "@/lib/server/realtime.mjs";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -42,5 +43,8 @@ export const POST = route(async (req, { params }: Ctx) => {
   if (!text && !attachment) throw new HttpError(400, "Write a message first.");
   if (body.scheduledAt !== undefined && (!Number.isFinite(Number(body.scheduledAt)) || Number(body.scheduledAt) <= Date.now() || Number(body.scheduledAt) > Date.now() + 30 * 86400000)) throw new HttpError(400, "Scheduled time must be within the next 30 days.");
   const messageId = sendRichMessage(id, me.id, { text, kind: attachment?.kind === "audio" ? "voice" : uploadedGif ? "gif" : attachment ? "text" : (body.kind as never), postId: body.postId ?? null, replyToId: body.replyToId ?? null, metadata: { ...(body.metadata ?? {}), attachment }, expiresAt: body.expiresIn ? Date.now() + Math.min(body.expiresIn, 86400) * 1000 : null, scheduledAt: body.scheduledAt ?? null });
-  return { message: loadMessages(id, messageId - 1).find((m) => m.id === messageId) };
+  const message = loadMessages(id, messageId - 1).find((m) => m.id === messageId);
+  const recipients = all<{ user_id: number }>("SELECT user_id FROM conversation_members WHERE conversation_id = ?", id).map((row) => row.user_id);
+  broadcastToUsers(recipients, { type: "chat:message", conversationId: id, message }, me.id);
+  return { message };
 });

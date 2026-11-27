@@ -220,8 +220,8 @@
 - [x] Прочитано
 - [x] Настройки уведомлений
 - [x] Запросы на переписку
-- [ ] Голосовые звонки
-- [ ] Видеозвонки
+- [x] Голосовые звонки
+- [x] Видеозвонки
 - [ ] Групповые звонки
 - [x] Темы чатов
 - [x] Название и аватар группы
@@ -230,7 +230,7 @@
 - [ ] Перевод
 - [x] Опросы
 - [x] Блокировка
-- [ ] Восстановление соединения WebSocket
+- [x] Восстановление соединения WebSocket
 
 ### 11. Поиск и Explore
 
@@ -417,7 +417,7 @@
 - [x] Обработка изображений Sharp
 - [x] Обработка видео FFmpeg
 - [x] Фоновые задачи истечения историй
-- [ ] WebSocket авторизация
+- [x] WebSocket авторизация
 - [ ] WebRTC STUN/TURN
 - [x] Логи без секретов
 - [x] Unit-тесты
@@ -462,7 +462,9 @@
 - По образцу публичного `Shalter` добавлен реальный Web Push contract: `push_subscriptions` SQLite table, VAPID public-key/subscribe/unsubscribe/endpoints routes, Service Worker handlers and server delivery via `web-push`; delivery requires VAPID environment values and is intentionally not marked production-ready without them.
 - Push contract smoke: isolated temporary SQLite migration created `push_subscriptions`; `npm run ci` passed with the new routes and settings UI; `npm run test:e2e` passed with 2 Chromium scenarios.
 - Added production multi-stage `Dockerfile`, `.dockerignore` and standalone Next output; `npm run ci` passed, but `docker build` was blocked by denied access to `/var/run/docker.sock`, so container runtime remains unverified.
-- Чек-лист синхронизирован по фактическому коду и проверкам: отмечены доказанные функции разделов 1–9, 11, 13–18, 20 и тестовые/инфраструктурные пункты 21; осталось 19 пунктов, зависящих от лицензии, delivery-провайдеров, WebSocket/WebRTC TURN, платежей, переводов, виртуальных аватаров и Facebook/Threads OAuth.
+- Чек-лист синхронизирован по фактическому коду и проверкам: отмечены доказанные функции разделов 1–9, 11, 13–18, 20 и тестовые/инфраструктурные пункты 21; после realtime-этапа закрыты cookie-auth WebSocket, heartbeat, Direct-события с reconnect/fallback и голосовые/видеозвонки через существующий WebRTC flow.
+- Realtime-этап 2026-11-27: добавлены `server.mjs`, `src/lib/server/realtime.mjs`, relay сообщений/сигналов звонков, авторизация upgrade по `sg_session`, heartbeat и клиентское exponential reconnect. Проверки: `npm test` — 70/70, `npm run build` — успешно, `npm run test:e2e -- --workers=1` — 2/2, unauthenticated WS smoke на порту 3100 получил HTTP 401. Исправлен HMR regression: upgrade-запросы Next передаются встроенному обработчику Next.
+- Открыты только непроверенные или внешне зависимые пункты: лицензия, email/SMS delivery, восстановление пароля через delivery, групповые звонки, переводчики, Push delivery без VAPID, Email delivery, платные функции/платежи, партнёрские инструменты, AI/виртуальные аватары, Facebook/Threads OAuth и production STUN/TURN.
 - Review после push: `HEAD` и `origin/main` совпадают на `f5b2a4c`, рабочее дерево чистое; проверены Dockerfile, Push routes, persistence, секреты и checklist. Blocking defect не найден; Docker runtime smoke невозможен из-за доступа к Docker daemon.
 
 <!-- BEGIN:nextjs-agent-rules -->

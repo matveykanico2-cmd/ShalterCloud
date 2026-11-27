@@ -42,6 +42,6 @@ The push schema smoke also passed against an isolated temporary SQLite database 
 ## Next executable work
 
 1. Add a test-isolated HTTP harness for signup → profile → post → interaction → Direct → Stories → Reels → settings.
-2. Port the Shalter repository's authenticated realtime contract only after selecting a compatible WebSocket runtime for this Next deployment.
+2. Add a shared realtime broker before horizontally scaling beyond one `server.mjs` process.
 3. Add VAPID subscription persistence/delivery after a non-secret VAPID configuration is supplied.
 4. Keep external/provider-dependent items blocked until their end-to-end test can run.

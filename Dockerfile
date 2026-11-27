@@ -23,11 +23,14 @@ ENV NODE_ENV=production \
 RUN mkdir -p /app/data /app/uploads && chown -R node:node /app
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=dependencies --chown=node:node /app/node_modules/ws ./node_modules/ws
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/db ./db
 COPY --from=builder --chown=node:node /app/scripts ./scripts
+COPY --from=builder --chown=node:node /app/server.mjs ./server.mjs
+COPY --from=builder --chown=node:node /app/src/lib/server/realtime.mjs ./src/lib/server/realtime.mjs
 
 VOLUME ["/app/data", "/app/uploads"]
 EXPOSE 3000
 USER node
-CMD ["node", "server.js"]
+CMD ["node", "server.mjs"]

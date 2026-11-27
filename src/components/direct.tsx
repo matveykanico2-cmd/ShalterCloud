@@ -361,6 +361,24 @@ function Thread({ id }: { id: number }) {
   const lastId = useRef(0);
 
   useEffect(() => {
+    let socket: WebSocket | null = null;
+    let stopped = false;
+    let retry = 500;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const connect = () => {
+      if (stopped) return;
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      socket.onopen = () => { retry = 500; socket?.send(JSON.stringify({ type: "subscribe", conversationId: id })); };
+      socket.onmessage = (event) => { try { const message = JSON.parse(event.data) as { type?: string; conversationId?: number }; if (message.type === "chat:message" && message.conversationId === id) window.dispatchEvent(new CustomEvent("shalter:direct-update")); } catch { /* polling remains the fallback */ } };
+      socket.onclose = () => { if (!stopped) { timer = setTimeout(connect, retry); retry = Math.min(retry * 2, 10000); } };
+      socket.onerror = () => socket?.close();
+    };
+    connect();
+    return () => { stopped = true; if (timer) clearTimeout(timer); socket?.close(); };
+  }, [id]);
+
+  useEffect(() => {
     // <Thread> is keyed by conversation id, so state starts fresh for each thread.
     let stop = false;
     const poll = async () => {
@@ -389,9 +407,12 @@ function Thread({ id }: { id: number }) {
     };
     poll();
     const t = setInterval(poll, 2000);
+    const onRealtime = () => poll();
+    window.addEventListener("shalter:direct-update", onRealtime);
     return () => {
       stop = true;
       clearInterval(t);
+      window.removeEventListener("shalter:direct-update", onRealtime);
     };
   }, [id, refreshUnread]);
 
