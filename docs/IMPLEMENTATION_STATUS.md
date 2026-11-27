@@ -36,6 +36,7 @@ The push schema smoke also passed against an isolated temporary SQLite database 
 - Added `public/manifest.webmanifest` and `public/sw.js` notification handling.
 - Added persisted Web Push subscription routes (`/api/push/*`) and VAPID delivery through `web-push`; no secret values are committed and production delivery stays blocked until VAPID keys are configured.
 - Preserved the current Next/SQLite architecture and user data; no wholesale replacement with the separate Shalter Nest/Vite repository was performed.
+- Synchronized `AGENTS.md`: 19 unchecked items remain, all explicitly listed as external/provider or transport blockers rather than silently marked complete.
 
 ## Next executable work
 
