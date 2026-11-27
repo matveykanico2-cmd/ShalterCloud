@@ -37,6 +37,7 @@ The push schema smoke also passed against an isolated temporary SQLite database 
 - Added persisted Web Push subscription routes (`/api/push/*`) and VAPID delivery through `web-push`; no secret values are committed and production delivery stays blocked until VAPID keys are configured.
 - Preserved the current Next/SQLite architecture and user data; no wholesale replacement with the separate Shalter Nest/Vite repository was performed.
 - Synchronized `AGENTS.md`: 19 unchecked items remain, all explicitly listed as external/provider or transport blockers rather than silently marked complete.
+- Post-push review: local `HEAD` equals `origin/main` at `f5b2a4c`; Dockerfile uses standalone output, non-root `node` and persistent volumes; Push API validates subscriptions and respects notification quiet/category settings; no blocking defect found in the reviewed diff.
 
 ## Next executable work
 

@@ -463,6 +463,7 @@
 - Push contract smoke: isolated temporary SQLite migration created `push_subscriptions`; `npm run ci` passed with the new routes and settings UI; `npm run test:e2e` passed with 2 Chromium scenarios.
 - Added production multi-stage `Dockerfile`, `.dockerignore` and standalone Next output; `npm run ci` passed, but `docker build` was blocked by denied access to `/var/run/docker.sock`, so container runtime remains unverified.
 - Чек-лист синхронизирован по фактическому коду и проверкам: отмечены доказанные функции разделов 1–9, 11, 13–18, 20 и тестовые/инфраструктурные пункты 21; осталось 19 пунктов, зависящих от лицензии, delivery-провайдеров, WebSocket/WebRTC TURN, платежей, переводов, виртуальных аватаров и Facebook/Threads OAuth.
+- Review после push: `HEAD` и `origin/main` совпадают на `f5b2a4c`, рабочее дерево чистое; проверены Dockerfile, Push routes, persistence, секреты и checklist. Blocking defect не найден; Docker runtime smoke невозможен из-за доступа к Docker daemon.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
