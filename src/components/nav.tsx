@@ -28,7 +28,7 @@ import { SidePanel } from "./panels";
 import { Avatar } from "./ui";
 
 export function Logo({ className = "" }: { className?: string }) {
-  return <span className={`font-logo text-[32px] leading-none ${className}`}>Instagram</span>;
+  return <span className={`font-logo text-[32px] leading-none ${className}`}>Shalter Cloud</span>;
 }
 
 function Badge({ count }: { count: number }) {
@@ -51,7 +51,7 @@ function useTheme() {
     const next = theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
     try {
-      localStorage.setItem("snapgram:theme", next);
+      localStorage.setItem("shalter:theme", next);
     } catch {}
     setTheme(next);
   };
@@ -84,6 +84,8 @@ function MoreMenu({ onClose }: { onClose: () => void }) {
     >
       {item(<Settings size={18} />, "Settings", () => (onClose(), router.push("/accounts/edit")))}
       {item(<Bookmark size={18} />, "Saved", () => (onClose(), router.push(`/${me.username}?tab=saved`)))}
+      {item(<Aperture size={18} />, "Live", () => (onClose(), router.push("/live")))}
+      {item(<Send size={18} />, "Channels", () => (onClose(), router.push("/channels")))}
       {item(<Scale size={18} />, "Reconciliation", () => (onClose(), router.push("/reconcile")))}
       {item(theme === "dark" ? <Sun size={18} /> : <Moon size={18} />, "Switch appearance", toggleTheme)}
       <div className="my-2 h-1.5 bg-separator" />
@@ -162,6 +164,7 @@ export function Sidebar() {
   return (
     <>
       <nav
+        aria-label="Primary navigation"
         className={`fixed bottom-0 left-0 top-0 z-40 hidden flex-col border-r border-separator bg-bg px-3 pb-5 pt-2 md:flex ${
           narrow ? "w-[72px]" : "w-[72px] xl:w-[244px]"
         }`}

@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bookmark, Clapperboard, Heart, MessageCircle, MoreHorizontal, Play, Send } from "lucide-react";
-import { compact, useApi } from "@/lib/client";
+import { api, compact, useApi } from "@/lib/client";
 import type { Post } from "@/lib/types";
 import { useApp } from "@/components/app-context";
 import { AutoVideo, MuteButton } from "@/components/media";
@@ -21,6 +21,8 @@ function Reel({ reel: initial, onRemove }: { reel: Post; onRemove: () => void })
   const [menu, setMenu] = useState(false);
   const lastTap = useRef(0);
   const tapTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => { api(`/api/reels/${reel.id}/view`, { method: "POST" }).catch(() => undefined); }, [reel.id]);
 
   const onTap = () => {
     const t = Date.now();
@@ -48,8 +50,10 @@ function Reel({ reel: initial, onRemove }: { reel: Post; onRemove: () => void })
       <div className="relative flex h-full items-end gap-4">
         <div className="relative h-full w-screen overflow-hidden bg-black md:aspect-[9/16] md:w-auto md:rounded-md">
           <div className="absolute inset-0" onClick={onTap}>
-            <AutoVideo src={reel.media[0]?.url} paused={paused} className="h-full w-full object-cover" />
+            <AutoVideo src={reel.media[0]?.url} paused={paused} playbackRate={reel.reelMeta?.speed ?? 1} className="h-full w-full object-cover" />
           </div>
+          {reel.reelMeta?.overlayText && <div className="pointer-events-none absolute inset-x-4 top-1/3 text-center text-2xl font-bold text-white drop-shadow-lg">{reel.reelMeta.overlayText}</div>}
+          {reel.reelMeta?.subtitles && <div className="pointer-events-none absolute inset-x-4 bottom-24 rounded bg-black/60 px-2 py-1 text-center text-sm text-white">{reel.reelMeta.subtitles}</div>}
           {paused && (
             <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <span className="rounded-full bg-black/40 p-5">

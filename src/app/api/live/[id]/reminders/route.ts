@@ -1,0 +1,5 @@
+import { route, intParam } from "@/lib/server/http";
+import { get, run, now } from "@/lib/server/db";
+import { requireUser } from "@/lib/server/auth";
+export const POST = route(async (_req, { params }: { params: Promise<{ id: string }> }) => { const me = await requireUser(); const liveId = intParam((await params).id); run("INSERT OR IGNORE INTO live_reminders (live_id, user_id, created_at) VALUES (?, ?, ?)", liveId, me.id, now()); const live = get<{ user_id: number; title: string }>("SELECT user_id, title FROM live_streams WHERE id = ?", liveId); if (live && live.user_id !== me.id) run("INSERT INTO notifications (user_id, actor_id, type, text, created_at) VALUES (?, ?, 'live', ?, ?)", live.user_id, me.id, `@${me.username} set a reminder for your live: ${live.title}`, now()); return { reminded: true }; });
+export const DELETE = route(async (_req, { params }: { params: Promise<{ id: string }> }) => { const me = await requireUser(); run("DELETE FROM live_reminders WHERE live_id = ? AND user_id = ?", intParam((await params).id), me.id); return { reminded: false }; });

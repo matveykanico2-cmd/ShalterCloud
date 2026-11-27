@@ -7,12 +7,15 @@ import type { Profile } from "@/lib/types";
 export const GET = route(async (_req, { params }: { params: Promise<{ username: string }> }) => {
   const me = await requireUser();
   const username = decodeURIComponent((await params).username);
+  const targetId = get<{ id: number }>("SELECT id FROM users WHERE username = ? AND deactivated_at IS NULL", username)?.id;
+  if (!targetId || (targetId !== me.id && get("SELECT 1 FROM blocked_users WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)", me.id, targetId, targetId, me.id))) throw new HttpError(404, "Sorry, this page isn't available.");
   const r = get<{
     id: number;
     username: string;
     name: string;
     avatar: string | null;
     verified: number;
+    is_private: number;
     bio: string;
     website: string;
     post_count: number;
@@ -20,18 +23,21 @@ export const GET = route(async (_req, { params }: { params: Promise<{ username: 
     following_count: number;
     is_following: number;
     follows_you: number;
+    follow_request_pending: number;
     has_story: number;
     is_business: number;
     business_category: string;
   }>(
-    `SELECT u.id, u.username, u.name, u.avatar, u.verified, u.bio, u.website, u.is_business, u.business_category,
+    `SELECT u.id, u.username, u.name, u.avatar, u.verified, u.is_private, u.bio, u.website, u.is_business, u.business_category,
        (SELECT COUNT(*) FROM posts WHERE user_id = u.id) AS post_count,
        u.imported_follower_count + (SELECT COUNT(*) FROM follows WHERE following_id = u.id) AS follower_count,
        u.imported_following_count + (SELECT COUNT(*) FROM follows WHERE follower_id = u.id) AS following_count,
        EXISTS (SELECT 1 FROM follows WHERE follower_id = ? AND following_id = u.id) AS is_following,
        EXISTS (SELECT 1 FROM follows WHERE follower_id = u.id AND following_id = ?) AS follows_you,
+       EXISTS (SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = u.id AND status = 'pending') AS follow_request_pending,
        EXISTS (SELECT 1 FROM stories WHERE user_id = u.id AND expires_at > ?) AS has_story
-     FROM users u WHERE u.username = ?`,
+     FROM users u WHERE u.username = ? AND u.deactivated_at IS NULL`,
+    me.id,
     me.id,
     me.id,
     now(),
@@ -65,6 +71,9 @@ export const GET = route(async (_req, { params }: { params: Promise<{ username: 
     followingCount: r.following_count,
     isFollowing: !!r.is_following,
     followsYou: !!r.follows_you,
+    isPrivate: !!r.is_private,
+    canViewPosts: r.id === me.id || !r.is_private || !!r.is_following,
+    followRequestPending: !!r.follow_request_pending,
     isMe: r.id === me.id,
     hasStory: !!r.has_story,
     isBusiness: !!r.is_business,

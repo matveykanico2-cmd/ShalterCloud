@@ -1,0 +1,7 @@
+import { route, intParam, jsonBody, HttpError } from "@/lib/server/http";
+import { all, get, run, now } from "@/lib/server/db";
+import { requireUser } from "@/lib/server/auth";
+import { notify, userLite } from "@/lib/server/queries";
+type Ctx = { params: Promise<{ id: string }> };
+export const GET = route(async (_req, { params }: Ctx) => { await requireUser(); const id = intParam((await params).id); const comments = all<{ id: number; text: string; createdAt: number; uid: number; username: string; name: string; avatar: string | null; verified: number }>("SELECT c.id, c.text, c.created_at AS createdAt, u.id AS uid, u.username, u.name, u.avatar, u.verified FROM story_comments c JOIN users u ON u.id = c.user_id WHERE c.story_id = ? ORDER BY c.created_at ASC", id).map((r) => ({ ...r, user: userLite(r) })); return { comments }; });
+export const POST = route(async (req, { params }: Ctx) => { const me = await requireUser(); const id = intParam((await params).id); if (!get("SELECT 1 FROM stories WHERE id = ?", id)) throw new HttpError(404, "Story not found."); const text = String((await jsonBody<{ text: string }>(req)).text ?? "").trim().slice(0, 500); if (!text) throw new HttpError(400, "Comment cannot be empty."); const result = run("INSERT INTO story_comments (story_id, user_id, text, created_at) VALUES (?, ?, ?, ?)", id, me.id, text, now()); const owner = get<{ user_id: number }>("SELECT user_id FROM stories WHERE id = ?", id); if (owner) notify(owner.user_id, me.id, "story_comment", null, text); return { id: result.id }; });

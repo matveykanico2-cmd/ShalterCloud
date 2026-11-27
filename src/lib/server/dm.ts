@@ -66,6 +66,13 @@ export function sendMessage(conversationId: number, senderId: number, text: stri
   return id;
 }
 
+export function sendRichMessage(conversationId: number, senderId: number, input: { text: string; kind?: MessageKind; postId?: number | null; replyToId?: number | null; metadata?: Record<string, unknown>; expiresAt?: number | null; scheduledAt?: number | null }) {
+  const t = now();
+  const result = run("INSERT INTO messages (conversation_id, sender_id, kind, text, post_id, reply_to_id, metadata_json, expires_at, scheduled_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", conversationId, senderId, input.kind ?? "text", input.text.slice(0, 5000), input.postId ?? null, input.replyToId ?? null, JSON.stringify(input.metadata ?? {}), input.expiresAt ?? null, input.scheduledAt ?? null, t);
+  run("UPDATE conversations SET updated_at = ? WHERE id = ?", input.scheduledAt ?? t, conversationId);
+  return result.id;
+}
+
 /** Unsends (deletes) a message. Only its sender may do this; invoices, receipts and the welcome message stay. */
 export function unsendMessage(messageId: number, userId: number) {
   const m = get<{ sender_id: number; kind: MessageKind }>("SELECT sender_id, kind FROM messages WHERE id = ?", messageId);
@@ -148,6 +155,8 @@ export function loadInvoices(ids: number[]): Map<number, InvoiceCard> {
 
 /** Messages in time order (the welcome message is dated at the conversation's start even when added later). */
 export function loadMessages(conversationId: number, afterId = 0): Message[] {
+  // Expiring media is removed before every read, so it cannot be recovered by a later refresh.
+  run("DELETE FROM messages WHERE conversation_id = ? AND expires_at IS NOT NULL AND expires_at <= ?", conversationId, now());
   const rows = all<{
     id: number;
     sender_id: number;
@@ -156,6 +165,10 @@ export function loadMessages(conversationId: number, afterId = 0): Message[] {
     voice_seconds: number | null;
     text: string;
     post_id: number | null;
+    reply_to_id: number | null;
+    metadata_json: string;
+    edited_at: number | null;
+    pinned: number;
     created_at: number;
     p_caption: string | null;
     uid: number | null;
@@ -164,14 +177,15 @@ export function loadMessages(conversationId: number, afterId = 0): Message[] {
     avatar: string | null;
     verified: number;
   }>(
-    `SELECT m.id, m.sender_id, m.kind, m.invoice_id, m.voice_seconds, m.text, m.post_id, m.created_at, p.caption AS p_caption,
+    `SELECT m.id, m.sender_id, m.kind, m.invoice_id, m.voice_seconds, m.text, m.post_id, m.reply_to_id, m.metadata_json, m.edited_at, m.pinned, m.created_at, p.caption AS p_caption,
        u.id AS uid, u.username, u.name, u.avatar, u.verified
      FROM messages m
      LEFT JOIN posts p ON p.id = m.post_id
      LEFT JOIN users u ON u.id = p.user_id
-     WHERE m.conversation_id = ? AND m.id > ? ORDER BY m.created_at, m.id`,
+     WHERE m.conversation_id = ? AND m.id > ? AND (m.scheduled_at IS NULL OR m.scheduled_at <= ?) ORDER BY m.created_at, m.id`,
     conversationId,
     afterId,
+    now(),
   );
   const invoices = loadInvoices(rows.flatMap((r) => (r.invoice_id ? [r.invoice_id] : [])));
   return rows.map((r) => ({
@@ -182,6 +196,10 @@ export function loadMessages(conversationId: number, afterId = 0): Message[] {
     createdAt: r.created_at,
     invoice: r.invoice_id ? (invoices.get(r.invoice_id) ?? null) : null,
     voiceSeconds: r.voice_seconds,
+    replyToId: r.reply_to_id,
+    metadata: JSON.parse(r.metadata_json || "{}"),
+    editedAt: r.edited_at,
+    pinned: !!r.pinned,
     post:
       r.post_id && r.uid
         ? { id: r.post_id, caption: r.p_caption ?? "", thumb: firstMedia(r.post_id), user: userLite({ ...r, uid: r.uid }) }

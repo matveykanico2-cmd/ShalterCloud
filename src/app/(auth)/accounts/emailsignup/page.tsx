@@ -7,14 +7,14 @@ import { AuthInput, Divider } from "@/components/auth-form";
 import { Logo } from "@/components/nav";
 
 export default function SignupPage() {
-  const [form, setForm] = useState({ email: "", password: "", name: "", username: "" });
+  const [form, setForm] = useState({ email: "", phone: "", password: "", name: "", username: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: k === "username" ? v.toLowerCase().replace(/\s/g, "") : v }));
 
   const valid = {
     email: /^\S+@\S+\.\S+$/.test(form.email),
-    password: form.password.length >= 6,
+    password: form.password.length >= 8 && form.password.length <= 128,
     username: /^[a-z0-9._]{1,30}$/.test(form.username),
   };
 
@@ -43,6 +43,7 @@ export default function SignupPage() {
         <Divider />
         <form onSubmit={submit} className="flex flex-col gap-1.5">
           <AuthInput label="Email" value={form.email} onChange={set("email")} type="email" autoComplete="email" valid={valid.email} />
+          <AuthInput label="Phone number (optional)" value={form.phone} onChange={set("phone")} type="tel" autoComplete="tel" />
           <AuthInput label="Password" type="password" value={form.password} onChange={set("password")} autoComplete="new-password" valid={valid.password} />
           <AuthInput label="Full Name" value={form.name} onChange={set("name")} autoComplete="name" />
           <AuthInput label="Username" value={form.username} onChange={set("username")} autoComplete="username" valid={valid.username} />

@@ -1,18 +1,34 @@
-# Instagram
+# Shalter Cloud
 
-An Instagram-style social app: feed, stories, reels, explore, profiles, likes, comments, saves, follows, notifications and direct messages.
+An Instagram-style social app under the Shalter Cloud brand: feed, stories, reels, explore, profiles, likes, comments, saves, follows, notifications and direct messages.
 
 Built with Next.js 16 + React 19 + Tailwind CSS 4. Data is stored in a local SQLite database (Node's built-in `node:sqlite`, so there is nothing extra to install) and uploaded photos and videos go to the `uploads/` folder.
+
+This repository does not currently include a license file. Treat the source and bundled assets as unlicensed unless the copyright holder provides separate written permission.
 
 ## Run it
 
 ```bash
 npm install
-npm run seed     # optional: demo users, posts, reels, stories and chats (wipes existing data)
+npm run seed     # optional: local test fixtures, posts, reels, stories and chats (wipes existing data)
 npm run dev      # then open http://localhost:3000
 ```
 
-Demo login: **demo** / **password123** (every seeded account uses the same password, e.g. `lena.travels`). Some of the seeded demo photos and videos load from the internet.
+The seed command is for local development only and creates disposable test fixtures; do not run it against a production database.
+
+## SQLite backup and restore
+
+Create a consistent snapshot without stopping the app:
+
+```bash
+npm run db:backup -- --out backups/snapgram.sqlite
+```
+
+Restore only after confirming the exact file. The command keeps a `.pre-restore-*` safety copy of the current database:
+
+```bash
+npm run db:restore -- --in backups/snapgram.sqlite --confirm
+```
 
 ## Features
 
@@ -115,12 +131,10 @@ Open **More → Reconciliation** (`/reconcile`), drop in a statement PDF, and re
 - **Privacy:** the uploaded PDF isn't saved. Only parsed rows are stored, with the account number masked. Parse errors are never logged.
 - **Accuracy on synthetic data** (30 random seeds, 901 payments plus decoys): 96.3% of payments linked to exactly the right orders, 0 wrong auto-matches, 0 decoys linked. The misses are left *unmatched* for manual review. They're payment shapes beyond the search (for example a deposit, then one transfer paying three invoices).
 - **Tests:** `tests/reconcile/` covers name matching, every match shape, the date window, ambiguity, rejected pairs, and a full seed → statement → parse → match run that checks against the known answers and that protected tables are unchanged.
+## API и фоновые задачи
 
-## Online demo (GitHub Pages)
+После запуска приложение предоставляет OpenAPI JSON по адресу `/api/openapi` и просмотр спецификации по `/api/docs`.
+Истечение stories, notes и disappearing messages очищается командой `npm run db:expire`; её следует запускать cron/systemd timer раз в минуту.
+Для резервного копирования используйте `npm run db:backup`, для восстановления — `npm run db:restore -- --confirm`.
 
-A read-only copy of the app runs at **https://ahmadzhassouneh.github.io/instagram-clone/**, signed in as `dabos_print`.
-
-- GitHub Pages only serves files, so the demo is a static build (`DEMO_EXPORT=1`) that answers the app's API calls in the browser from a snapshot in `demo/` (`src/lib/demo.ts`).
-- Sent messages, likes, saves and follows are kept in the visitor's own browser (localStorage); uploads, profile edits and new chats aren't available.
-- `.github/workflows/pages.yml` builds and publishes it on every push to `main`.
-- To refresh the snapshot: `npm run dev`, then `npm run demo:snapshot`, then commit `demo/`.
+В production задайте `AUTH_JWT_SECRET`, `SNAPGRAM_DB`, `SHALTER_ADMIN_USER_IDS` и webhook-переменные доставки из `.env.example`. TURN, Push/Email и платёжные провайдеры требуют отдельной настройки.

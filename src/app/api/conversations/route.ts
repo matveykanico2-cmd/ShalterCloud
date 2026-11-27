@@ -1,5 +1,5 @@
 import { route, jsonBody, HttpError } from "@/lib/server/http";
-import { all } from "@/lib/server/db";
+import { all, get } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/auth";
 import { userLite } from "@/lib/server/queries";
 import { userIdByUsername } from "@/lib/server/users";
@@ -30,9 +30,10 @@ export const GET = route(async () => {
      JOIN conversations c ON c.id = me.conversation_id
      JOIN conversation_members other ON other.conversation_id = c.id AND other.user_id != me.user_id
      JOIN users u ON u.id = other.user_id
-     LEFT JOIN messages m ON m.id = (SELECT id FROM messages WHERE conversation_id = c.id ORDER BY created_at DESC, id DESC LIMIT 1)
+       LEFT JOIN messages m ON m.id = (SELECT id FROM messages WHERE conversation_id = c.id AND (scheduled_at IS NULL OR scheduled_at <= ?) ORDER BY created_at DESC, id DESC LIMIT 1)
      WHERE me.user_id = ?
      ORDER BY c.updated_at DESC`,
+    Date.now(),
     me.id,
   );
   const conversations: Conversation[] = rows
@@ -59,5 +60,7 @@ export const POST = route(async (req) => {
   const username = String((await jsonBody<{ username: string }>(req)).username ?? "");
   const other = userIdByUsername(username);
   if (other === me.id) throw new HttpError(400, "You can't message yourself.");
+  const privacy = get<{ allow_messages: string }>("SELECT allow_messages FROM privacy_settings WHERE user_id = ?", other);
+  if (privacy?.allow_messages === "nobody" || (privacy?.allow_messages === "followers" && !get("SELECT 1 FROM follows WHERE follower_id = ? AND following_id = ?", me.id, other))) throw new HttpError(403, "This account doesn't accept new messages from you.");
   return { id: conversationBetween(me.id, other) };
 });

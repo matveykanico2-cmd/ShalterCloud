@@ -14,6 +14,10 @@ function previewText(m: NonNullable<Conversation["lastMessage"]>) {
       return "Sent a post";
     case "voice":
       return "Voice message";
+    case "gif":
+      return "GIF";
+    case "sticker":
+      return "Sticker";
     case "invoice":
       return "Sent an invoice";
     case "receipt":
@@ -99,11 +103,44 @@ function NewMessageModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+type NoteView = { id: number; text: string; emoji: string; musicUrl: string | null; audience: string; createdAt: number; username: string; name: string | null; avatar: string | null };
+
+function NoteModal({ note, onClose, onSaved }: { note?: NoteView; onClose: () => void; onSaved: (next: NoteView | null) => void }) {
+  const [text, setText] = useState(note?.text ?? "");
+  const [emoji, setEmoji] = useState(note?.emoji ?? "");
+  const [musicUrl, setMusicUrl] = useState(note?.musicUrl ?? "");
+  const [audience, setAudience] = useState(note?.audience ?? "followers");
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (!text.trim()) return;
+    setSaving(true);
+    try {
+      const result = await api<{ id: number }>("/api/notes", { body: { text, emoji, musicUrl: musicUrl || undefined, audience } });
+      onSaved({ id: result.id, text: text.trim(), emoji, musicUrl: musicUrl || null, audience, createdAt: Date.now(), username: "", name: null, avatar: null });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const remove = async () => { if (note) { await api(`/api/notes?id=${note.id}`, { method: "DELETE" }); onSaved(null); onClose(); } };
+  return <Modal onClose={onClose} showClose={false} className="w-[420px] max-w-full">
+    <div className="flex items-center justify-between border-b border-border px-4 py-3 font-semibold"><span>{note ? "Edit your note" : "New note"}</span><button onClick={onClose} aria-label="Close"><X size={20} /></button></div>
+    <div className="space-y-3 p-4">
+      <div className="flex gap-2"><input value={emoji} onChange={(e) => setEmoji(e.target.value.slice(0, 8))} placeholder="🙂" className="w-16 rounded-xl bg-field p-3 text-center outline-none" aria-label="Emoji" /><input value={text} onChange={(e) => setText(e.target.value.slice(0, 60))} placeholder="Share a thought..." maxLength={60} autoFocus className="min-w-0 flex-1 rounded-xl bg-field p-3 outline-none" /></div>
+      <input value={musicUrl} onChange={(e) => setMusicUrl(e.target.value)} placeholder="Music URL (optional)" className="w-full rounded-xl bg-field p-3 outline-none" />
+      <select value={audience} onChange={(e) => setAudience(e.target.value)} className="w-full rounded-xl bg-field p-3 outline-none"><option value="followers">Followers</option><option value="close_friends">Close friends</option></select>
+      <div className="flex gap-2"><PrimaryButton className="flex-1" disabled={!text.trim() || saving} onClick={save}>{saving ? "Saving..." : "Share note"}</PrimaryButton>{note && <button onClick={remove} className="rounded-xl px-4 font-semibold text-red-500 hover:bg-hover">Delete</button>}</div>
+    </div>
+  </Modal>;
+}
+
 function ConversationList({ selectedId }: { selectedId: number | null }) {
   const { me } = useApp();
   const { data, reload } = useApi<{ conversations: Conversation[] }>("/api/conversations");
   const [composing, setComposing] = useState(false);
   const [q, setQ] = useState("");
+  const [noteOpen, setNoteOpen] = useState(false);
+  const notes = useApi<{ notes: NoteView[] }>("/api/notes");
   const phone = useIsPhone();
   const needle = q.trim().toLowerCase();
   const shown = data?.conversations.filter(
@@ -143,13 +180,13 @@ function ConversationList({ selectedId }: { selectedId: number | null }) {
       </label>
       {/* Notes row: your note, then the people you chat with (display only). */}
       <div className="no-scrollbar flex gap-4 overflow-x-auto px-6 pb-1 pt-2 max-md:px-3">
-        <div className="flex w-[88px] shrink-0 flex-col items-center">
+        <button onClick={() => setNoteOpen(true)} className="flex w-[88px] shrink-0 flex-col items-center">
           <span className="relative z-10 mb-[-12px] line-clamp-2 max-w-[92px] rounded-2xl bg-field px-3 py-1.5 text-center text-xs leading-4 text-muted max-md:text-[13px]">
-            Start your first note...
+            {notes.data?.notes.find((n) => n.username === me.username)?.text ?? "Start your first note..."}
           </span>
           <Avatar src={me.avatar} size={phone ? 80 : 74} />
           <span className="mt-1.5 text-xs text-muted max-md:text-[13px]">Your note</span>
-        </div>
+        </button>
         {data?.conversations.slice(0, 12).map((c) => (
           <Link key={c.id} href={`/direct/t/${c.id}`} className="flex w-[88px] shrink-0 flex-col items-center pt-[22px]">
             <Avatar src={c.other.avatar} size={phone ? 80 : 74} />
@@ -195,6 +232,7 @@ function ConversationList({ selectedId }: { selectedId: number | null }) {
         )}
       </div>
       {composing && <NewMessageModal onClose={() => setComposing(false)} />}
+      {noteOpen && <NoteModal note={notes.data?.notes.find((n) => n.username === me.username)} onClose={() => setNoteOpen(false)} onSaved={() => notes.reload()} />}
     </div>
   );
 }
@@ -228,6 +266,64 @@ function SharedPostBubble({ post, mine }: { post: NonNullable<Message["post"]>; 
 }
 
 const QUICK_EMOJI = ["😂", "😍", "🥰", "😊", "😅", "😎", "🤔", "😢", "👍", "👌", "🙏", "👏", "💪", "🔥", "✨", "🎉", "❤️", "💕", "🤍", "✅", "📦", "👕", "☕", "🛍️"];
+type CallInvite = { sessionId: string; kind: "voice" | "video" | "group"; incoming: boolean };
+
+function CallOverlay({ conversationId, initial, onClose }: { conversationId: number; initial: CallInvite; onClose: () => void }) {
+  const [sessionId, setSessionId] = useState(initial.sessionId);
+  const [status, setStatus] = useState(initial.incoming ? "Incoming call" : "Calling...");
+  const local = useRef<HTMLVideoElement>(null);
+  const remote = useRef<HTMLVideoElement>(null);
+  const peer = useRef<RTCPeerConnection | null>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const sessionRef = useRef(initial.sessionId);
+  const seenCandidates = useRef(0);
+  const end = async () => { if (sessionId) await api(`/api/conversations/${conversationId}/calls?session=${encodeURIComponent(sessionId)}`, { method: "DELETE" }).catch(() => {}); stream.current?.getTracks().forEach((track) => track.stop()); peer.current?.close(); onClose(); };
+  useEffect(() => {
+    let stopped = false;
+    const setup = async () => {
+      try {
+        const pc = new RTCPeerConnection({ iceServers: [{ urls: process.env.NEXT_PUBLIC_STUN_URL || "stun:stun.l.google.com:19302" }] });
+        peer.current = pc;
+        const media = await navigator.mediaDevices.getUserMedia({ audio: true, video: initial.kind !== "voice" });
+        stream.current = media;
+        if (local.current) local.current.srcObject = media;
+        media.getTracks().forEach((track) => pc.addTrack(track, media));
+        pc.ontrack = (event) => { if (remote.current) remote.current.srcObject = event.streams[0]; };
+        pc.onicecandidate = (event) => event.candidate && sessionRef.current && api(`/api/conversations/${conversationId}/calls`, { method: "PATCH", body: { sessionId: sessionRef.current, candidate: event.candidate.toJSON() } }).catch(() => {});
+        if (initial.incoming) {
+          const offerData = await api<{ call: { offer: string } }>(`/api/conversations/${conversationId}/calls?session=${encodeURIComponent(sessionId)}`);
+          await pc.setRemoteDescription(JSON.parse(offerData.call.offer));
+          const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+          await api(`/api/conversations/${conversationId}/calls`, { method: "PATCH", body: { sessionId, answer: pc.localDescription?.toJSON() } });
+          setStatus("Connected");
+        } else {
+          const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+          const created = await api<{ sessionId: string }>(`/api/conversations/${conversationId}/calls`, { body: { kind: initial.kind, offer: pc.localDescription?.toJSON() } });
+          if (stopped) return;
+          sessionRef.current = created.sessionId; setSessionId(created.sessionId); setStatus("Ringing...");
+        }
+      } catch { setStatus("Microphone/camera permission is required"); }
+    };
+    setup();
+    return () => { stopped = true; stream.current?.getTracks().forEach((track) => track.stop()); peer.current?.close(); };
+  // The call setup must run exactly once for the mounted call session.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!sessionId || initial.incoming) return;
+    let stopped = false;
+    const poll = async () => { const result = await api<{ call: { answer: string; candidates: string } | null }>(`/api/conversations/${conversationId}/calls?session=${encodeURIComponent(sessionId)}`).catch(() => ({ call: null })); if (stopped || !result.call) return; if (result.call.answer && result.call.answer !== "{}" && peer.current && !peer.current.remoteDescription) { await peer.current.setRemoteDescription(JSON.parse(result.call.answer)); setStatus("Connected"); } const candidates = JSON.parse(result.call.candidates || "[]") as RTCIceCandidateInit[]; for (const candidate of candidates.slice(seenCandidates.current)) await peer.current?.addIceCandidate(candidate).catch(() => {}); seenCandidates.current = candidates.length; };
+    poll(); const timer = setInterval(poll, 1000); return () => { stopped = true; clearInterval(timer); };
+  }, [conversationId, initial.incoming, sessionId]);
+  return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4"><div className="relative flex w-full max-w-lg flex-col gap-3 rounded-2xl bg-elevated p-4"><div className="font-semibold text-fg">{initial.kind === "voice" ? "Voice call" : "Video call"} · {status}</div><video ref={remote} autoPlay playsInline className={`${initial.kind === "voice" ? "hidden" : "block"} aspect-video w-full rounded-xl bg-black object-cover`} /><video ref={local} autoPlay muted playsInline className={`${initial.kind === "voice" ? "hidden" : "block"} absolute bottom-20 right-8 w-28 rounded-xl bg-black object-cover`} /><button onClick={end} className="rounded-xl bg-red-500 px-4 py-3 font-semibold text-white">End call</button></div></div>;
+}
+
+function PollBubble({ messageId, poll, mine }: { messageId: number; poll: { question?: string; options?: string[] }; mine: boolean }) {
+  const { data, reload } = useApi<{ votes: { optionIndex: number; count: number }[]; mine: number | null }>(`/api/messages/${messageId}/poll`);
+  const options = (poll.options ?? []).slice(0, 6);
+  const vote = async (optionIndex: number) => { await api(`/api/messages/${messageId}/poll`, { method: "POST", body: { optionIndex } }); reload(); };
+  return <div className={`w-[250px] rounded-2xl p-3 ${mine ? "bg-bubble-mine text-white" : "bg-bubble-them"}`}><div className="mb-2 font-semibold">{poll.question || "Poll"}</div>{options.map((option, index) => { const count = data?.votes.find((v) => v.optionIndex === index)?.count ?? 0; return <button key={`${messageId}-${index}`} onClick={() => vote(index)} className="mb-1 flex w-full items-center justify-between rounded-lg border border-current/20 px-2 py-1 text-left text-sm hover:bg-white/10"><span>{option}</span><span>{count}{data?.mine === index ? " ✓" : ""}</span></button>; })}</div>;
+}
 
 /** Messages are shown in time order; ids break ties. */
 const byTime = (a: Message, b: Message) => a.createdAt - b.createdAt || a.id - b.id;
@@ -241,8 +337,11 @@ function Thread({ id }: { id: number }) {
   const [otherLastReadId, setOtherLastReadId] = useState(0);
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [stickerOpen, setStickerOpen] = useState(false);
+  const [call, setCall] = useState<CallInvite | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const attachmentInput = useRef<HTMLInputElement>(null);
   // Phones: press and hold a message for its menu (iOS Safari doesn't fire contextmenu on touch).
   const holdToOpenMenu = (messageId: number) => {
     const cancel = () => clearTimeout(pressTimer.current);
@@ -297,15 +396,21 @@ function Thread({ id }: { id: number }) {
   }, [id, refreshUnread]);
 
   useEffect(() => {
+    if (call) return;
+    const check = async () => { const result = await api<{ call: { id: string; kind: "voice" | "video" | "group"; initiatorId: number } | null }>(`/api/conversations/${id}/calls`).catch(() => ({ call: null })); if (result.call && result.call.initiatorId !== me.id) setCall({ sessionId: result.call.id, kind: result.call.kind, incoming: true }); };
+    check(); const timer = setInterval(check, 2000); return () => clearInterval(timer);
+  }, [call, id, me.id]);
+
+  useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
   }, [messages?.length]);
 
-  const send = async (body: string) => {
+  const send = async (body: string, kind: "text" | "gif" | "sticker" = "text", metadata: Record<string, unknown> = {}) => {
     const t = body.trim();
     if (!t) return;
     setText("");
     try {
-      const { message } = await api<{ message: Message }>(`/api/conversations/${id}/messages`, { body: { text: t } });
+      const { message } = await api<{ message: Message }>(`/api/conversations/${id}/messages`, { body: { text: t, kind, metadata } });
       lastId.current = Math.max(lastId.current, message.id);
       setMessages((m) => (m?.some((x) => x.id === message.id) ? m : [...(m ?? []), message].sort(byTime)));
     } catch (e) {
@@ -313,6 +418,17 @@ function Thread({ id }: { id: number }) {
       setText(t);
     }
   };
+
+  const sendAttachment = async (file: File | undefined) => {
+    if (!file) return;
+    const form = new FormData(); form.append("file", file);
+    try {
+      const { message } = await api<{ message: Message }>(`/api/conversations/${id}/messages`, { method: "POST", body: form });
+      lastId.current = Math.max(lastId.current, message.id); setMessages((m) => [...(m ?? []), message].sort(byTime));
+    } catch (e) { toast((e as Error).message); }
+  };
+  const createPoll = () => { const question = window.prompt("Poll question"); if (!question?.trim()) return; const options = window.prompt("Options separated by commas", "Yes,No")?.split(",").map((value) => value.trim()).filter(Boolean).slice(0, 6) ?? []; if (options.length >= 2) send(question.trim(), "text", { poll: { question: question.trim(), options } }); };
+  const schedule = async () => { const value = window.prompt("Send at (YYYY-MM-DDTHH:mm)"); if (!value || !text.trim()) return; const scheduledAt = new Date(value).getTime(); if (!Number.isFinite(scheduledAt)) return; try { const result = await api<{ message: Message }>(`/api/conversations/${id}/messages`, { body: { text: text.trim(), scheduledAt } }); lastId.current = Math.max(lastId.current, result.message.id); setText(""); toast("Message scheduled."); } catch (e) { toast((e as Error).message); } };
 
   const unsend = async (messageId: number) => {
     setMenuFor(null);
@@ -354,10 +470,10 @@ function Thread({ id }: { id: number }) {
           </div>
         </Link>
         <div className="flex items-center gap-4">
-          <button onClick={() => toast("Calls aren't available yet.")} aria-label="Audio call">
+          <button onClick={() => setCall({ sessionId: "", kind: "voice", incoming: false })} aria-label="Audio call">
             <Phone size={24} />
           </button>
-          <button onClick={() => toast("Video calls aren't available yet.")} aria-label="Video call">
+          <button onClick={() => setCall({ sessionId: "", kind: "video", incoming: false })} aria-label="Video call">
             <Video size={26} />
           </button>
           <Link href={`/${other.username}`} aria-label="Conversation information">
@@ -373,7 +489,7 @@ function Thread({ id }: { id: number }) {
             {other.name || other.username}
             {other.verified && <Verified size={14} />}
           </div>
-          <div className="text-muted">{other.username} · Instagram</div>
+          <div className="text-muted">{other.username} · Shalter Cloud</div>
           <Link href={`/${other.username}`} className="mt-4 rounded-lg bg-secondary px-4 py-[7px] font-semibold hover:bg-secondary-hover">
             View profile
           </Link>
@@ -412,6 +528,13 @@ function Thread({ id }: { id: number }) {
                   <InvoiceCardView invoice={m.invoice} />
                 ) : m.kind === "voice" ? (
                   <VoiceBubble seconds={m.voiceSeconds ?? 0} mine={mine} />
+                ) : m.kind === "sticker" ? (
+                  <span className="rounded-[18px] bg-transparent text-[54px] leading-[1]" title="Sticker">{String(m.metadata?.emoji ?? m.text)}</span>
+                ) : m.kind === "gif" && typeof m.metadata?.attachment === "object" && m.metadata.attachment && "url" in m.metadata.attachment ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={String((m.metadata.attachment as { url: string }).url)} alt="GIF" className="max-h-56 max-w-[75%] rounded-2xl object-contain" />
+                ) : m.metadata?.poll && typeof m.metadata.poll === "object" ? (
+                  <PollBubble messageId={m.id} poll={m.metadata.poll as { question?: string; options?: string[] }} mine={mine} />
                 ) : m.post ? (
                   <SharedPostBubble post={m.post} mine={mine} />
                 ) : bigEmoji ? (
@@ -466,6 +589,11 @@ function Thread({ id }: { id: number }) {
             ))}
           </div>
         )}
+        {stickerOpen && (
+          <div className="absolute bottom-[52px] right-0 grid grid-cols-4 gap-1 rounded-xl bg-elevated p-2 shadow-lg">
+            {["🌟", "🎈", "🐻", "🐸", "🔥", "💫", "🙌", "🍕"].map((sticker) => <button key={sticker} type="button" className="rounded p-1 text-3xl hover:bg-hover" onClick={() => { send(sticker, "sticker", { emoji: sticker }); setStickerOpen(false); }}>{sticker}</button>)}
+          </div>
+        )}
         <button type="button" onClick={() => setEmojiOpen((o) => !o)} aria-label="Choose an emoji">
           <Smile size={24} />
         </button>
@@ -479,21 +607,24 @@ function Thread({ id }: { id: number }) {
           autoFocus
         />
         {text.trim() ? (
-          <button className="font-semibold text-link hover:text-link-text">Send</button>
+          <><button type="button" onClick={schedule} className="text-xs font-semibold text-muted hover:text-fg">Later</button><button className="font-semibold text-link hover:text-link-text">Send</button></>
         ) : (
           <>
-            <button type="button" onClick={() => toast("Voice messages aren't available yet.")} aria-label="Voice message">
+            <button type="button" onClick={() => attachmentInput.current?.click()} aria-label="Voice message">
               <Mic size={24} />
             </button>
-            <button type="button" onClick={() => toast("Sending photos isn't available yet.")} aria-label="Add photo or video">
+            <button type="button" onClick={() => attachmentInput.current?.click()} aria-label="Add photo or video">
               <ImageIcon size={24} />
             </button>
-            <button type="button" onClick={() => send("❤️")} aria-label="Send a heart">
+            <button type="button" onClick={() => setStickerOpen((o) => !o)} aria-label="Add sticker">
               <Sticker size={24} />
             </button>
+            <button type="button" onClick={createPoll} aria-label="Create poll" className="text-xs font-semibold">Poll</button>
           </>
         )}
+        <input ref={attachmentInput} type="file" accept="image/*,video/*,audio/*" hidden onChange={(e) => sendAttachment(e.target.files?.[0])} />
       </form>
+      {call && <CallOverlay conversationId={id} initial={call} onClose={() => setCall(null)} />}
     </div>
   );
 }

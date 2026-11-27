@@ -1,0 +1,5 @@
+import { route, jsonBody } from "@/lib/server/http";
+import { get, run, now } from "@/lib/server/db";
+import { requireUser } from "@/lib/server/auth";
+export const GET = route(async () => { const me = await requireUser(); const day = new Date().toISOString().slice(0, 10); const settings = get("SELECT daily_limit_minutes AS dailyLimitMinutes, bedtime_start AS bedtimeStart, bedtime_end AS bedtimeEnd FROM user_settings WHERE user_id = ?", me.id); const usage = get<{ minutes: number }>("SELECT minutes FROM usage_minutes WHERE user_id = ? AND day = ?", me.id, day); return { day, minutes: usage?.minutes ?? 0, settings }; });
+export const POST = route(async (req) => { const me = await requireUser(); const b = await jsonBody<{ minutes?: number }>(req); const minutes = Math.max(0, Math.min(1440, Math.floor(Number(b.minutes ?? 0)))); const day = new Date().toISOString().slice(0, 10); run("INSERT INTO usage_minutes (user_id, day, minutes, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, day) DO UPDATE SET minutes=usage_minutes.minutes + excluded.minutes, updated_at=excluded.updated_at", me.id, day, minutes, now()); return { recorded: minutes }; });

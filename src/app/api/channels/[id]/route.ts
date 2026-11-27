@@ -1,0 +1,8 @@
+import { route, intParam, jsonBody, HttpError } from "@/lib/server/http";
+import { all, get, run } from "@/lib/server/db";
+import { requireUser } from "@/lib/server/auth";
+type Ctx = { params: Promise<{ id: string }> };
+function member(channelId: number, userId: number) { if (!get("SELECT 1 FROM channel_members WHERE channel_id = ? AND user_id = ?", channelId, userId)) throw new HttpError(403, "Subscribe to this channel first."); }
+export const GET = route(async (_req, { params }: Ctx) => { const me = await requireUser(); const id = intParam((await params).id); member(id, me.id); return { posts: all("SELECT p.id, p.text, p.media_url AS mediaUrl, p.media_kind AS mediaKind, p.metadata_json AS metadata, p.created_at AS createdAt, u.username, u.name, u.avatar FROM channel_posts p JOIN users u ON u.id = p.author_id WHERE p.channel_id = ? ORDER BY p.created_at DESC", id) }; });
+export const PATCH = route(async (req, { params }: Ctx) => { const me = await requireUser(); const id = intParam((await params).id); if (!get("SELECT 1 FROM channels WHERE id = ? AND owner_id = ?", id, me.id)) throw new HttpError(403, "Only the channel owner can edit it."); const b = await jsonBody<{ name?: string; description?: string; avatar?: string }>(req); run("UPDATE channels SET name = COALESCE(?, name), description = COALESCE(?, description), avatar = COALESCE(?, avatar) WHERE id = ?", b.name ?? null, b.description ?? null, b.avatar ?? null, id); return { updated: true }; });
+export const DELETE = route(async (_req, { params }: Ctx) => { const me = await requireUser(); const id = intParam((await params).id); run("DELETE FROM channels WHERE id = ? AND owner_id = ?", id, me.id); return { deleted: true }; });

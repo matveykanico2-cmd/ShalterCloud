@@ -1,0 +1,5 @@
+import { route, jsonBody, HttpError } from "@/lib/server/http";
+import { all, run, now } from "@/lib/server/db";
+import { requireUser } from "@/lib/server/auth";
+export const GET = route(async () => { const me = await requireUser(); return { integrations: all("SELECT provider, enabled, permissions_json AS permissions, updated_at AS updatedAt FROM user_integrations WHERE user_id = ?", me.id) }; });
+export const PATCH = route(async (req) => { const me = await requireUser(); const b = await jsonBody<{ provider?: string; enabled?: boolean; permissions?: Record<string, boolean> }>(req); const provider = String(b.provider ?? "").trim().toLowerCase(); if (!provider || !/^[a-z0-9_-]{2,40}$/.test(provider)) throw new HttpError(400, "Invalid integration provider."); run("INSERT INTO user_integrations (user_id, provider, enabled, permissions_json, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, provider) DO UPDATE SET enabled=excluded.enabled, permissions_json=excluded.permissions_json, updated_at=excluded.updated_at", me.id, provider, b.enabled ? 1 : 0, JSON.stringify(b.permissions ?? {}), now()); return { updated: true }; });

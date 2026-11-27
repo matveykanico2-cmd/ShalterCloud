@@ -17,11 +17,17 @@ function CommentRow({
   canDelete,
   onReply,
   onDelete,
+  canPin,
+  onPin,
+  onReport,
 }: {
   comment: Comment;
   canDelete: boolean;
   onReply: () => void;
   onDelete: () => void;
+  canPin: boolean;
+  onPin: () => void;
+  onReport: () => void;
 }) {
   const [c, setC] = useState(comment);
   const [menu, setMenu] = useState(false);
@@ -35,7 +41,7 @@ function CommentRow({
     }
   };
   return (
-    <div className="group flex gap-3.5 py-2">
+    <div className={`group flex gap-3.5 py-2 ${c.parentId ? "ml-10" : ""}`}>
       <Link href={`/${c.user.username}`}>
         <Avatar src={c.user.avatar} size={32} />
       </Link>
@@ -47,6 +53,7 @@ function CommentRow({
         <div className="mt-1.5 flex items-center gap-3 text-xs text-muted">
           <span title={new Date(c.createdAt).toLocaleString()}>{timeAgo(c.createdAt)}</span>
           {c.likeCount > 0 && <span className="font-semibold">{c.likeCount} {c.likeCount === 1 ? "like" : "likes"}</span>}
+          {c.pinned && <span className="font-semibold">Pinned</span>}
           <button className="font-semibold" onClick={onReply}>
             Reply
           </button>
@@ -73,6 +80,8 @@ function CommentRow({
                 onDelete();
               },
             },
+            ...(canPin ? [{ label: c.pinned ? "Unpin comment" : "Pin comment", onClick: onPin }] : []),
+            { label: "Report comment", danger: true, onClick: onReport },
           ]}
         />
       )}
@@ -98,6 +107,8 @@ export function PostView({
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [sort, setSort] = useState<"newest" | "top">("newest");
+  const [replyTo, setReplyTo] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
   const [showLikes, setShowLikes] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -110,23 +121,26 @@ export function PostView({
   const { like, save } = usePostToggles(post, setPost);
 
   useEffect(() => {
-    api<{ post: Post; comments: Comment[] }>(`/api/posts/${initial.id}`)
+    api<{ post: Post; comments: Comment[] }>(`/api/posts/${initial.id}/comments?sort=${sort}`)
       .then((d) => {
-        setPostState(d.post);
         setComments(d.comments);
       })
       .catch((e) => toast(e.message));
-  }, [initial.id, toast]);
+    api<{ post: Post }>(`/api/posts/${initial.id}`)
+      .then((d) => setPostState(d.post))
+      .catch((e) => toast(e.message));
+  }, [initial.id, sort, toast]);
 
   const submit = async () => {
     const t = text.trim();
     if (!t || sending) return;
     setSending(true);
     try {
-      const { comment } = await api<{ comment: Comment }>(`/api/posts/${post.id}/comments`, { body: { text: t } });
+      const { comment } = await api<{ comment: Comment }>(`/api/posts/${post.id}/comments`, { body: { text: t, parentId: replyTo ?? undefined } });
       setComments((c) => [...(c ?? []), comment]);
       setPost({ ...post, commentCount: post.commentCount + 1 });
       setText("");
+      setReplyTo(null);
       requestAnimationFrame(() => list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" }));
     } catch (e) {
       toast((e as Error).message);
@@ -198,21 +212,37 @@ export function PostView({
               <p className="mt-2 text-muted">Start the conversation.</p>
             </div>
           ) : (
-            comments.map((c) => (
+            <>
+            <div className="mb-2 flex gap-2 text-xs font-semibold text-muted">
+              <button type="button" onClick={() => setSort("newest")} className={sort === "newest" ? "text-fg" : ""}>Newest</button>
+              <button type="button" onClick={() => setSort("top")} className={sort === "top" ? "text-fg" : ""}>Top</button>
+            </div>
+            {comments.map((c) => (
               <CommentRow
                 key={c.id}
                 comment={c}
                 canDelete={c.user.id === me.id || post.user.id === me.id}
                 onReply={() => {
                   setText(`@${c.user.username} `);
+                  setReplyTo(c.parentId ?? c.id);
                   input.current?.focus();
+                }}
+                canPin={post.user.id === me.id}
+                onPin={async () => {
+                  await api(`/api/comments/${c.id}/pin`, { method: c.pinned ? "DELETE" : "POST" });
+                  setComments((items) => items?.map((item) => ({ ...item, pinned: item.id === c.id ? !c.pinned : false })) ?? null);
+                }}
+                onReport={async () => {
+                  await api(`/api/comments/${c.id}/report`, { method: "POST", body: { reason: "spam_or_abuse" } });
+                  toast("Comment reported.");
                 }}
                 onDelete={() => {
                   setComments((cs) => cs!.filter((x) => x.id !== c.id));
                   setPost({ ...post, commentCount: post.commentCount - 1 });
                 }}
               />
-            ))
+            ))}
+            </>
           )}
         </div>
 
@@ -238,6 +268,7 @@ export function PostView({
             className="min-w-0 flex-1 bg-transparent py-2 outline-none placeholder:text-muted"
             maxLength={2200}
           />
+          {replyTo && <button type="button" onClick={() => setReplyTo(null)} className="text-xs text-muted">Cancel reply</button>}
           <button
             disabled={!text.trim() || sending}
             className="font-semibold text-link hover:text-link-text disabled:opacity-30"

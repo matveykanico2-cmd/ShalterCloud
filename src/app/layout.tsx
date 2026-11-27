@@ -1,15 +1,16 @@
 import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
 import { Grand_Hotel } from "next/font/google";
 import "./globals.css";
 
 const grandHotel = Grand_Hotel({ variable: "--font-grand-hotel", weight: "400", subsets: ["latin"] });
 
 // Applies the saved theme (or the system one) before the first paint, so there's no flash.
-const THEME_SCRIPT = `try{var t=localStorage.getItem("snapgram:theme");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.theme="light"}`;
+const THEME_SCRIPT = `try{var t=localStorage.getItem("shalter:theme");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.theme="light"}`;
 
 export const metadata: Metadata = {
-  title: "Instagram",
-  description: "Share photos, videos and stories with your friends.",
+  title: "Shalter Cloud",
+  description: "Share photos, videos and stories with your community.",
 };
 
 export const viewport: Viewport = {
@@ -22,7 +23,7 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${grandHotel.variable} h-full antialiased`} suppressHydrationWarning>
       <head>

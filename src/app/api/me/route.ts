@@ -10,7 +10,11 @@ const toMe = (u: UserRow): Me => ({
   name: u.name,
   avatar: u.avatar,
   verified: !!u.verified,
+  isPrivate: !!u.is_private,
   email: u.email,
+  phone: u.phone,
+  emailVerified: !!u.email_verified,
+  phoneVerified: !!u.phone_verified,
   bio: u.bio,
   website: u.website,
 });
@@ -31,6 +35,7 @@ export const PATCH = route(async (req) => {
   const bio = field("bio", me.bio).slice(0, 150);
   const website = field("website", me.website).slice(0, 200);
   const email = field("email", me.email);
+  const isPrivate = form.has("isPrivate") ? form.get("isPrivate") === "1" : !!me.is_private;
 
   if (!USERNAME_RE.test(username))
     throw new HttpError(400, "Usernames can only use letters, numbers, underscores and periods.");
@@ -51,14 +56,30 @@ export const PATCH = route(async (req) => {
   }
 
   run(
-    "UPDATE users SET username = ?, name = ?, bio = ?, website = ?, email = ?, avatar = ? WHERE id = ?",
+    "UPDATE users SET username = ?, name = ?, bio = ?, website = ?, email = ?, avatar = ?, is_private = ? WHERE id = ?",
     username,
     name,
     bio,
     website,
     email,
     avatar,
+    isPrivate ? 1 : 0,
     me.id,
   );
   return { user: toMe((await currentUser())!) };
+});
+
+export const POST = route(async () => {
+  const me = await requireUser();
+  run("UPDATE users SET deactivated_at = ? WHERE id = ?", Date.now(), me.id);
+  await (await import("@/lib/server/auth")).endSession();
+});
+
+export const DELETE = route(async () => {
+  const me = await requireUser();
+  const user = get<{ avatar: string | null }>("SELECT avatar FROM users WHERE id = ?", me.id);
+  run("DELETE FROM users WHERE id = ?", me.id);
+  await deleteUpload(user?.avatar);
+  const store = await (await import("next/headers")).cookies();
+  store.delete("sg_session");
 });

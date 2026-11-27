@@ -28,6 +28,7 @@ export function AutoVideo({
   onTogglePause,
   paused,
   loop = true,
+  playbackRate = 1,
 }: {
   src: string;
   className?: string;
@@ -35,6 +36,7 @@ export function AutoVideo({
   paused?: boolean;
   onTogglePause?: () => void;
   loop?: boolean;
+  playbackRate?: number;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [isMuted] = useMuted();
@@ -54,6 +56,10 @@ export function AutoVideo({
     if (visible && active && !paused) el.play().catch(() => {});
     else el.pause();
   }, [visible, active, paused]);
+
+  useEffect(() => {
+    if (ref.current) ref.current.playbackRate = playbackRate;
+  }, [playbackRate]);
 
   return (
     <video

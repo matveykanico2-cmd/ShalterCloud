@@ -1,0 +1,4 @@
+import { route, jsonBody, HttpError } from "@/lib/server/http";
+import { get, run, now } from "@/lib/server/db";
+import { requireUser } from "@/lib/server/auth";
+export const POST = route(async (req, { params }: { params: Promise<{ username: string }> }) => { const me = await requireUser(); const { username } = await params; const target = get<{ id: number }>("SELECT id FROM users WHERE username = ?", username); if (!target || target.id === me.id) throw new HttpError(404, "User not found."); const b = await jsonBody<{ reason?: string; details?: string }>(req); const reason = String(b.reason ?? "").trim().slice(0, 100); if (!reason) throw new HttpError(400, "Choose a report reason."); run("INSERT OR IGNORE INTO reports (reporter_id, target_type, target_id, reason, details, created_at) VALUES (?, 'user', ?, ?, ?, ?)", me.id, target.id, reason, String(b.details ?? "").slice(0, 1000), now()); return { reported: true }; });

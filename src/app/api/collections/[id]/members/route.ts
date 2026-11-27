@@ -1,0 +1,6 @@
+import { route, intParam, jsonBody, HttpError } from "@/lib/server/http";
+import { all, get, run } from "@/lib/server/db";
+import { requireUser } from "@/lib/server/auth";
+import { userIdByUsername } from "@/lib/server/users";
+export const GET = route(async (_req, { params }: { params: Promise<{ id: string }> }) => { const me = await requireUser(); const id = intParam((await params).id); if (!get("SELECT 1 FROM collections WHERE id = ? AND (user_id = ? OR shared = 1)", id, me.id)) throw new HttpError(404, "Collection not found."); return { members: all("SELECT cm.user_id AS userId, cm.role, u.username, u.name FROM collection_members cm JOIN users u ON u.id = cm.user_id WHERE cm.collection_id = ?", id) }; });
+export const POST = route(async (req, { params }: { params: Promise<{ id: string }> }) => { const me = await requireUser(); const id = intParam((await params).id); if (!get("SELECT 1 FROM collections WHERE id = ? AND user_id = ?", id, me.id)) throw new HttpError(403, "Only the collection owner can invite members."); const userId = userIdByUsername(String((await jsonBody<{ username: string }>(req)).username ?? "")); run("INSERT OR IGNORE INTO collection_members (collection_id, user_id, role) VALUES (?, ?, 'member')", id, userId); run("UPDATE collections SET shared = 1, updated_at = ? WHERE id = ?", Date.now(), id); return { added: true }; });

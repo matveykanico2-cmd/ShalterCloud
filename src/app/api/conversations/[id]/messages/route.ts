@@ -1,7 +1,8 @@
 import { route, intParam, jsonBody, HttpError } from "@/lib/server/http";
 import { run } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/auth";
-import { loadMessages, messageIds, otherLastRead, otherMember, sendMessage } from "@/lib/server/dm";
+import { loadMessages, messageIds, otherLastRead, otherMember, sendRichMessage } from "@/lib/server/dm";
+import { saveUpload } from "@/lib/server/media";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -27,8 +28,19 @@ export const POST = route(async (req, { params }: Ctx) => {
   const me = await requireUser();
   const id = intParam((await params).id);
   otherMember(id, me.id);
-  const text = String((await jsonBody<{ text: string }>(req)).text ?? "").trim().slice(0, 1000);
-  if (!text) throw new HttpError(400, "Write a message first.");
-  const messageId = sendMessage(id, me.id, text);
+  const contentType = req.headers.get("content-type") ?? "";
+  let body: { text?: string; kind?: string; replyToId?: number; expiresIn?: number; scheduledAt?: number; metadata?: Record<string, unknown>; postId?: number } = {};
+  let attachment: { url: string; kind: "image" | "video" | "audio" } | null = null;
+  let uploadedGif = false;
+  if (contentType.includes("multipart/form-data")) {
+    const form = await req.formData(); const file = form.get("file");
+    uploadedGif = file instanceof File && file.type === "image/gif";
+    if (file instanceof File && file.size) attachment = await saveUpload(file);
+    body = { text: String(form.get("text") ?? ""), kind: String(form.get("kind") ?? "text"), replyToId: Number(form.get("replyToId")) || undefined };
+  } else body = await jsonBody<typeof body>(req) as typeof body;
+  const text = String(body.text ?? "").trim().slice(0, 5000);
+  if (!text && !attachment) throw new HttpError(400, "Write a message first.");
+  if (body.scheduledAt !== undefined && (!Number.isFinite(Number(body.scheduledAt)) || Number(body.scheduledAt) <= Date.now() || Number(body.scheduledAt) > Date.now() + 30 * 86400000)) throw new HttpError(400, "Scheduled time must be within the next 30 days.");
+  const messageId = sendRichMessage(id, me.id, { text, kind: attachment?.kind === "audio" ? "voice" : uploadedGif ? "gif" : attachment ? "text" : (body.kind as never), postId: body.postId ?? null, replyToId: body.replyToId ?? null, metadata: { ...(body.metadata ?? {}), attachment }, expiresAt: body.expiresIn ? Date.now() + Math.min(body.expiresIn, 86400) * 1000 : null, scheduledAt: body.scheduledAt ?? null });
   return { message: loadMessages(id, messageId - 1).find((m) => m.id === messageId) };
 });

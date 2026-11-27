@@ -8,15 +8,22 @@ export type UserLite = {
   verified: boolean;
 };
 
-export type Me = UserLite & { email: string; bio: string; website: string };
+export type Me = UserLite & { email: string; phone: string | null; emailVerified: boolean; phoneVerified: boolean; bio: string; website: string; isPrivate: boolean };
 
 export type Media = { url: string; kind: "image" | "video" };
+export type PostMusic = { url: string; title: string; artist: string };
+export type ReelMeta = { speed: number; musicUrl: string | null; musicTitle: string; subtitles: string; overlayText: string; effects: string; template: string; remixPostId: number | null; coverUrl: string | null; allowAudio: boolean; allowDownload: boolean; views: number };
 
 export type Post = {
   id: number;
   type: "post" | "reel";
   caption: string;
   location: string;
+  altText: string;
+  commentsDisabled: boolean;
+  commentsRestricted: boolean;
+  likesHidden: boolean;
+  pinned: boolean;
   createdAt: number;
   user: UserLite & { isFollowing: boolean };
   media: Media[];
@@ -26,10 +33,14 @@ export type Post = {
   saved: boolean;
   /** Username of someone you follow who liked this post. */
   likedBy: string | null;
+  music: PostMusic | null;
+  reelMeta?: ReelMeta | null;
 };
 
 export type Comment = {
   id: number;
+  parentId: number | null;
+  pinned: boolean;
   text: string;
   createdAt: number;
   user: UserLite;
@@ -49,13 +60,16 @@ export type Profile = UserLite & {
   hasStory: boolean;
   isBusiness: boolean;
   businessCategory: string;
+  isPrivate: boolean;
+  canViewPosts: boolean;
+  followRequestPending: boolean;
   /** People you follow who follow this profile (first few) and how many there are in total. */
   mutuals: { users: UserLite[]; count: number };
 };
 
 export type FollowUser = UserLite & { isFollowing: boolean; isMe: boolean };
 
-export type Story = { id: number; url: string; kind: "image" | "video"; createdAt: number; seen: boolean };
+export type Story = { id: number; url: string; kind: "image" | "video"; text?: string; metadata?: Record<string, unknown>; audience?: string; createdAt: number; seen: boolean; liked?: boolean; likeCount?: number };
 
 export type StoryGroup = { user: UserLite; stories: Story[]; allSeen: boolean };
 
@@ -63,7 +77,7 @@ export type Highlight = { id: number; title: string; cover: Media };
 
 export type Notification = {
   id: number;
-  type: "like" | "comment" | "follow" | "comment_like";
+  type: "like" | "comment" | "follow" | "comment_like" | "mention" | "login" | "story_like" | "story_comment" | "live" | "security" | "system";
   text: string;
   createdAt: number;
   read: boolean;
@@ -91,7 +105,7 @@ export type InvoiceCard = {
 };
 
 /** "welcome" is the automatic first message of a conversation (src/config/welcome-message.mjs). */
-export type MessageKind = "text" | "post" | "voice" | "invoice" | "receipt" | "welcome";
+export type MessageKind = "text" | "post" | "voice" | "gif" | "sticker" | "invoice" | "receipt" | "welcome";
 
 export type Message = {
   id: number;
@@ -103,6 +117,10 @@ export type Message = {
   invoice: InvoiceCard | null;
   /** Length of a voice note (placeholder only, no audio). */
   voiceSeconds: number | null;
+  replyToId?: number | null;
+  metadata?: Record<string, unknown>;
+  editedAt?: number | null;
+  pinned?: boolean;
 };
 
 export type Conversation = {

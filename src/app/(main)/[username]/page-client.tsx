@@ -2,17 +2,35 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useState } from "react";
-import { Bookmark, Camera, ChevronDown, ChevronLeft, Clapperboard, Grid3x3, Menu, MoreHorizontal, Settings, SquarePlus, UserPlus } from "lucide-react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { Bookmark, Camera, ChevronDown, ChevronLeft, Clapperboard, Grid3x3, Menu, MoreHorizontal, QrCode, Settings, SquarePlus, Star, Tag, UserPlus } from "lucide-react";
+import QRCode from "qrcode";
 import { api, compact, useApi, useOnCreated } from "@/lib/client";
 import type { Post, Profile } from "@/lib/types";
 import { useApp } from "@/components/app-context";
 import { PostGrid } from "@/components/post-view";
 import { HighlightsRow } from "@/components/highlights";
 import { FollowButton, RichText, UserListModal } from "@/components/social";
-import { Avatar, NotFound, SecondaryButton, Spinner, Verified } from "@/components/ui";
+import { Avatar, Modal, NotFound, OptionsMenu, SecondaryButton, Spinner, Verified } from "@/components/ui";
 
-type Tab = "posts" | "reels" | "saved";
+type Tab = "posts" | "reels" | "saved" | "tagged";
+
+function ProfileQr({ username, onClose }: { username: string; onClose: () => void }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    QRCode.toDataURL(`${location.origin}/${username}`, { margin: 2, width: 260 }).then(setSrc).catch(() => setSrc(null));
+  }, [username]);
+  return (
+    <Modal onClose={onClose} className="w-[340px] max-w-full p-6 text-center">
+      <h2 className="text-xl font-bold">Share @{username}</h2>
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={`QR code for ${username}`} className="mx-auto my-5 rounded-xl" />
+      ) : <Spinner className="mx-auto my-10" />}
+      <p className="text-sm text-muted">Scan to open this Shalter Cloud profile.</p>
+    </Modal>
+  );
+}
 
 function Stat({ n, label, onClick }: { n: number; label: string; onClick?: () => void }) {
   const inner = (
@@ -80,8 +98,23 @@ function ProfileContent() {
   const tab = (search.get("tab") as Tab) || "posts";
 
   const profileReq = useApi<{ profile: Profile }>(`/api/users/${username}`);
-  const postsReq = useApi<{ posts: Post[] }>(profileReq.data ? `/api/users/${username}/posts?tab=${tab}` : null);
+  const postsReq = useApi<{ posts: Post[] }>(profileReq.data?.profile.canViewPosts ? `/api/users/${username}/posts?tab=${tab}` : null);
   const [list, setList] = useState<"followers" | "following" | "mutual" | null>(null);
+  const [showQr, setShowQr] = useState(false);
+  const [favorite, setFavorite] = useState(false);
+  const [showActions, setShowActions] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const [restricted, setRestricted] = useState(false);
+  const [muted, setMuted] = useState(false);
+
+  useEffect(() => {
+    if (username) api<{ favorite: boolean }>(`/api/users/${username}/favorite`).then((result) => setFavorite(result.favorite)).catch(() => undefined);
+    if (username) {
+      api<{ blocked: boolean }>(`/api/users/${username}/block`).then((result) => setBlocked(result.blocked)).catch(() => undefined);
+      api<{ restricted: boolean }>(`/api/users/${username}/restrict`).then((result) => setRestricted(result.restricted)).catch(() => undefined);
+      api<{ muted: boolean }>(`/api/users/${username}/mute`).then((result) => setMuted(result.muted)).catch(() => undefined);
+    }
+  }, [username]);
 
   const { reload: reloadProfile } = profileReq;
   const { reload: reloadPosts } = postsReq;
@@ -115,6 +148,14 @@ function ProfileContent() {
     }
   };
 
+  const toggleFavorite = async () => {
+    try {
+      await api(`/api/users/${p.username}/favorite`, { method: favorite ? "DELETE" : "POST" });
+      setFavorite(!favorite);
+      toast(favorite ? "Removed from favorites." : "Added to favorites.");
+    } catch (e) { toast((e as Error).message); }
+  };
+
   const buttons = p.isMe ? (
     <>
       <SecondaryButton onClick={() => router.push("/accounts/edit")} className="max-md:flex-1">
@@ -127,13 +168,16 @@ function ProfileContent() {
   ) : (
     <>
       <span className="max-md:flex-1 max-md:[&>button]:w-full">
-        <FollowButton username={p.username} isFollowing={p.isFollowing} followsYou={p.followsYou} onChange={setFollowing} />
+        <FollowButton username={p.username} isFollowing={p.isFollowing} pending={p.followRequestPending} followsYou={p.followsYou} onChange={setFollowing} />
       </span>
       <SecondaryButton onClick={message} className="max-md:flex-1">
         Message
       </SecondaryButton>
       <SecondaryButton aria-label="Suggested accounts" className="px-2" onClick={() => router.push("/explore/people")}>
         <UserPlus size={16} />
+      </SecondaryButton>
+      <SecondaryButton aria-label={favorite ? "Remove from favorites" : "Add to favorites"} className="px-2" onClick={toggleFavorite}>
+        <Star size={16} className={favorite ? "fill-current" : ""} />
       </SecondaryButton>
     </>
   );
@@ -159,6 +203,7 @@ function ProfileContent() {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "posts", label: "Posts", icon: <Grid3x3 size={12} strokeWidth={2.5} /> },
     { id: "reels", label: "Reels", icon: <Clapperboard size={12} strokeWidth={2.5} /> },
+    { id: "tagged", label: "Tagged", icon: <Tag size={12} strokeWidth={2.5} /> },
     ...(p.isMe ? [{ id: "saved" as Tab, label: "Saved", icon: <Bookmark size={12} strokeWidth={2.5} /> }] : []),
   ];
 
@@ -190,7 +235,7 @@ function ProfileContent() {
             <span className="truncate">{p.username}</span>
             {p.verified && <Verified size={14} />}
           </h1>
-          <button onClick={shareProfile} aria-label="Options">
+          <button onClick={() => setShowActions(true)} aria-label="Options">
             <MoreHorizontal size={24} />
           </button>
         </header>
@@ -211,6 +256,7 @@ function ProfileContent() {
                 <Settings size={24} />
               </Link>
             )}
+            <button onClick={() => setShowQr(true)} className="p-2" aria-label="Show QR code"><QrCode size={20} /></button>
           </div>
           <div className="mt-5 flex gap-10 text-base">
             <Stat n={p.postCount} label={p.postCount === 1 ? "post" : "posts"} />
@@ -269,6 +315,7 @@ function ProfileContent() {
               <SecondaryButton onClick={shareProfile} className="flex-1">
                 Share profile
               </SecondaryButton>
+              <SecondaryButton onClick={() => setShowQr(true)} aria-label="Show QR code" className="px-2"><QrCode size={16} /></SecondaryButton>
               <SecondaryButton aria-label="Suggested accounts" className="px-2" onClick={() => router.push("/explore/people")}>
                 <UserPlus size={16} />
               </SecondaryButton>
@@ -298,7 +345,13 @@ function ProfileContent() {
         ))}
       </div>
 
-      {!posts ? (
+      {!p.canViewPosts ? (
+        <div className="flex flex-col items-center px-8 py-20 text-center">
+          <span className="mb-4 rounded-full border-2 border-fg p-4"><Camera size={34} strokeWidth={1.5} /></span>
+          <h3 className="text-2xl font-bold">This account is private</h3>
+          <p className="mt-2 max-w-[350px] text-muted">Follow this account to see their photos and videos.</p>
+        </div>
+      ) : !posts ? (
         <div className="flex justify-center py-16">
           <Spinner />
         </div>
@@ -345,6 +398,13 @@ function ProfileContent() {
           }}
         />
       )}
+      {showQr && <ProfileQr username={p.username} onClose={() => setShowQr(false)} />}
+      {showActions && !p.isMe && <OptionsMenu onClose={() => setShowActions(false)} options={[
+        { label: blocked ? "Unblock account" : "Block account", danger: !blocked, onClick: async () => { await api(`/api/users/${p.username}/block`, { method: blocked ? "DELETE" : "POST" }); setBlocked(!blocked); toast(blocked ? "Account unblocked." : "Account blocked."); if (!blocked) router.push("/"); } },
+        { label: restricted ? "Remove restriction" : "Restrict account", onClick: async () => { await api(`/api/users/${p.username}/restrict`, { method: restricted ? "DELETE" : "POST" }); setRestricted(!restricted); toast(restricted ? "Restriction removed." : "Account restricted."); } },
+        { label: muted ? "Unmute account" : "Mute account", onClick: async () => { await api(`/api/users/${p.username}/mute`, { method: muted ? "DELETE" : "POST" }); setMuted(!muted); toast(muted ? "Account unmuted." : "Account muted."); } },
+        { label: "Copy profile link", onClick: shareProfile },
+      ]} />}
     </div>
   );
 }

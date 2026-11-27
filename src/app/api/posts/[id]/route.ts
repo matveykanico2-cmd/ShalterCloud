@@ -1,5 +1,5 @@
-import { route, intParam, HttpError } from "@/lib/server/http";
-import { all, get, run } from "@/lib/server/db";
+import { route, intParam, jsonBody, HttpError } from "@/lib/server/http";
+import { all, get, run, now } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/auth";
 import { deleteUpload } from "@/lib/server/media";
 import { queryComments, queryPosts } from "@/lib/server/queries";
@@ -17,16 +17,28 @@ export const GET = route(async (_req, { params }: Ctx) => {
 export const PATCH = route(async (req, { params }: Ctx) => {
   const me = await requireUser();
   const id = intParam((await params).id);
-  const body = (await req.json()) as { caption?: string; location?: string };
-  const { changes } = run(
-    "UPDATE posts SET caption = COALESCE(?, caption), location = COALESCE(?, location) WHERE id = ? AND user_id = ?",
-    body.caption?.slice(0, 2200) ?? null,
-    body.location?.slice(0, 100) ?? null,
-    id,
-    me.id,
-  );
+  const body = await jsonBody<{
+    caption?: string;
+    location?: string;
+    altText?: string;
+    archived?: boolean;
+    commentsDisabled?: boolean;
+    commentsRestricted?: boolean;
+    likesHidden?: boolean;
+  }>(req);
+  const fields: string[] = [];
+  const values: (string | number | null)[] = [];
+  if (body.caption !== undefined) { fields.push("caption = ?"); values.push(String(body.caption).slice(0, 2200)); }
+  if (body.location !== undefined) { fields.push("location = ?"); values.push(String(body.location).slice(0, 100)); }
+  if (body.altText !== undefined) { fields.push("alt_text = ?"); values.push(String(body.altText).trim().slice(0, 1000)); }
+  if (body.archived !== undefined) { fields.push("archived_at = ?"); values.push(body.archived ? now() : null); }
+  if (body.commentsDisabled !== undefined) { fields.push("comments_disabled = ?"); values.push(body.commentsDisabled ? 1 : 0); }
+  if (body.commentsRestricted !== undefined) { fields.push("comments_restricted = ?"); values.push(body.commentsRestricted ? 1 : 0); }
+  if (body.likesHidden !== undefined) { fields.push("likes_hidden = ?"); values.push(body.likesHidden ? 1 : 0); }
+  if (!fields.length) throw new HttpError(400, "Nothing to update.");
+  const { changes } = run(`UPDATE posts SET ${fields.join(", ")} WHERE id = ? AND user_id = ?`, ...values, id, me.id);
   if (!changes) throw new HttpError(404, "Post not found.");
-  return { post: queryPosts(me.id, "p.id = ?", [id], "")[0] };
+  return { post: queryPosts(me.id, "p.id = ?", [id], "", { includeArchived: !!body.archived })[0] };
 });
 
 export const DELETE = route(async (_req, { params }: Ctx) => {

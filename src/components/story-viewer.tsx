@@ -125,6 +125,16 @@ export function StoryViewer({
     }
   };
 
+  const toggleStoryLike = async () => {
+    try {
+      await api(`/api/stories/${story.id}/like`, { method: story.liked ? "DELETE" : "POST" });
+      setGroups((current) => current.map((candidate, gi) => gi !== g ? candidate : {
+        ...candidate,
+        stories: candidate.stories.map((item, si) => si !== s ? item : { ...item, liked: !story.liked, likeCount: (item.likeCount ?? 0) + (story.liked ? -1 : 1) }),
+      }));
+    } catch { /* story viewer remains usable when the request is interrupted */ }
+  };
+
   const deleteStory = async () => {
     setMenu(false);
     await api(`/api/stories/${story.id}`, { method: "DELETE" });
@@ -179,6 +189,8 @@ export function StoryViewer({
             // eslint-disable-next-line @next/next/no-img-element
             <img key={story.id} src={story.url} alt="" className="h-full w-full object-contain" draggable={false} />
           )}
+
+          {(story.text || story.metadata) && <div className="pointer-events-none absolute inset-x-5 top-1/2 -translate-y-1/2 text-center text-white drop-shadow-lg"><div className="text-2xl font-bold">{story.text}</div>{typeof story.metadata?.sticker === "string" && story.metadata.sticker && <div className="text-5xl">{story.metadata.sticker}</div>}{typeof story.metadata?.location === "string" && story.metadata.location && <div className="mt-2 text-sm">📍 {story.metadata.location}</div>}{typeof story.metadata?.mention === "string" && story.metadata.mention && <div className="text-sm">@{story.metadata.mention}</div>}{typeof story.metadata?.poll === "string" && story.metadata.poll && <div className="mx-auto mt-3 max-w-xs rounded-xl bg-white/20 px-4 py-3 text-sm">{story.metadata.poll}</div>}{typeof story.metadata?.question === "string" && story.metadata.question && <div className="mx-auto mt-2 max-w-xs rounded-xl bg-white/20 px-4 py-3 text-sm">{story.metadata.question}</div>}{typeof story.metadata?.slider === "string" && story.metadata.slider && <div className="mt-2 text-sm">{story.metadata.slider} ◀━━━━▶</div>}{typeof story.metadata?.countdown === "string" && story.metadata.countdown && <div className="mt-2 text-sm">⏳ {story.metadata.countdown}</div>}{typeof story.metadata?.link === "string" && story.metadata.link && <a href={story.metadata.link} target="_blank" rel="noreferrer" className="pointer-events-auto mt-2 block text-sm underline">{story.metadata.link}</a>}{typeof story.metadata?.gif === "string" && story.metadata.gif && <img src={story.metadata.gif} alt="GIF sticker" className="mx-auto mt-2 max-h-28 max-w-40" />}</div>}
 
           {/* Tap zones: left = previous, right = next; hold anywhere to pause */}
           <div
@@ -247,8 +259,8 @@ export function StoryViewer({
                     className="w-full rounded-full border border-white/60 bg-transparent px-4 py-2.5 text-white outline-none placeholder:text-white/80"
                   />
                 </form>
-                <button onClick={() => sendReply("❤️")} className="text-white" aria-label="Like story">
-                  <Heart size={26} />
+                <button onClick={toggleStoryLike} className="text-white" aria-label="Like story">
+                  <Heart size={26} className={story.liked ? "fill-current" : ""} />
                 </button>
                 <button onClick={() => sendReply(reply || "👋")} className="text-white" aria-label="Send">
                   <Send size={24} />

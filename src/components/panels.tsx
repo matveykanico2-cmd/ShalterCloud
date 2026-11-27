@@ -142,8 +142,20 @@ function notificationText(n: Notification) {
       return `commented: ${n.text}`;
     case "comment_like":
       return `liked your comment: ${n.text}`;
+    case "mention":
+      return `mentioned you: ${n.text}`;
     case "follow":
       return "started following you.";
+    case "login":
+      return n.text || "A new login was detected.";
+    case "story_like":
+      return "liked your story.";
+    case "story_comment":
+      return `replied to your story: ${n.text}`;
+    case "security":
+      return n.text || "Security alert.";
+    case "system":
+      return n.text || "System notification.";
   }
 }
 

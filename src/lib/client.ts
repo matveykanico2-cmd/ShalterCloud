@@ -31,23 +31,20 @@ export class ApiError extends Error {
 /** fetch() wrapper for our API: sends JSON or FormData, parses JSON, throws ApiError on failure. */
 export async function api<T = { ok: true }>(
   path: string,
-  opts: { method?: string; body?: unknown } = {},
+  opts: { method?: string; body?: unknown; retryAuth?: boolean } = {},
 ): Promise<T> {
   const isForm = opts.body instanceof FormData;
-  if (process.env.NEXT_PUBLIC_DEMO === "1") {
-    // Static GitHub Pages build: no server, answered in the browser from the snapshot.
-    const { demoApi, DemoError } = await import("./demo");
-    try {
-      return (await demoApi(path, opts.method ?? (opts.body !== undefined ? "POST" : "GET"), opts.body)) as T;
-    } catch (e) {
-      throw e instanceof DemoError ? new ApiError(e.status, e.message) : e;
-    }
-  }
-  const res = await fetch(path, {
+  const request = () => fetch(path, {
     method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
     headers: opts.body !== undefined && !isForm ? { "Content-Type": "application/json" } : undefined,
     body: opts.body === undefined ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body),
+    credentials: "same-origin",
   });
+  let res = await request();
+  if (res.status === 401 && opts.retryAuth !== false && !path.startsWith("/api/auth/")) {
+    const refreshed = await fetch("/api/auth/refresh", { method: "POST", credentials: "same-origin" }).catch(() => null);
+    if (refreshed?.ok) res = await request();
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && typeof window !== "undefined" && !location.pathname.startsWith("/accounts")) {

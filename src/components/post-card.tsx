@@ -75,7 +75,52 @@ export function PostMenu({
   }
 
   const options = [
-    ...(mine ? [{ label: "Delete", danger: true, onClick: () => setConfirmDelete(true) }] : []),
+    ...(mine
+      ? [
+          {
+            label: "Archive",
+            onClick: async () => {
+              await api(`/api/posts/${post.id}`, { method: "PATCH", body: { archived: true } });
+              toast("Post archived.");
+              onClose();
+              onDeleted();
+            },
+          },
+          {
+            label: post.commentsDisabled ? "Turn comments on" : "Turn comments off",
+            onClick: async () => {
+              await api(`/api/posts/${post.id}`, { method: "PATCH", body: { commentsDisabled: !post.commentsDisabled } });
+              toast(post.commentsDisabled ? "Comments enabled." : "Comments disabled.");
+              onClose();
+            },
+          },
+          {
+            label: post.commentsRestricted ? "Allow everyone to comment" : "Limit comments to followers",
+            onClick: async () => {
+              await api(`/api/posts/${post.id}`, { method: "PATCH", body: { commentsRestricted: !post.commentsRestricted } });
+              toast(post.commentsRestricted ? "Comments open to everyone." : "Only followers can comment.");
+              onClose();
+            },
+          },
+          {
+            label: post.likesHidden ? "Show like count" : "Hide like count",
+            onClick: async () => {
+              await api(`/api/posts/${post.id}`, { method: "PATCH", body: { likesHidden: !post.likesHidden } });
+              toast(post.likesHidden ? "Like count visible." : "Like count hidden.");
+              onClose();
+            },
+          },
+          {
+            label: post.pinned ? "Unpin from profile" : "Pin to profile",
+            onClick: async () => {
+              await api(`/api/posts/${post.id}/pin`, { method: post.pinned ? "DELETE" : "POST" });
+              toast(post.pinned ? "Post unpinned." : "Post pinned to your profile.");
+              onClose();
+            },
+          },
+          { label: "Delete", danger: true, onClick: () => setConfirmDelete(true) },
+        ]
+      : []),
     ...(!mine && post.user.isFollowing
       ? [
           {
@@ -90,7 +135,48 @@ export function PostMenu({
           },
         ]
       : []),
+    ...(!mine ? [{
+      label: "Report post",
+      danger: true,
+      onClick: async () => {
+        await api(`/api/posts/${post.id}/report`, { method: "POST", body: { reason: "spam_or_abuse" } });
+        toast("Post reported.");
+        onClose();
+      },
+    }, {
+        label: "Repost",
+        onClick: async () => { await api("/api/reposts", { method: "POST", body: { postId: post.id } }); toast("Post reposted."); onClose(); },
+    }] : []),
     ...(hideGoToPost ? [] : [{ label: "Go to post", onClick: () => router.push(`/p/${post.id}`) }]),
+    ...(!mine ? [
+      {
+        label: "Hide post",
+        onClick: async () => {
+          await api("/api/feed/preferences", { method: "POST", body: { postId: post.id, action: "hide" } });
+          toast("Post hidden from your feed.");
+          onClose();
+          onDeleted();
+        },
+      },
+      {
+        label: "Not interested",
+        onClick: async () => {
+          await api("/api/feed/preferences", { method: "POST", body: { postId: post.id, action: "not_interested" } });
+          toast("We will show fewer posts like this.");
+          onClose();
+          onDeleted();
+        },
+      },
+      {
+        label: "Mute account",
+        onClick: async () => {
+          await api(`/api/users/${post.user.username}/mute`, { method: "POST" });
+          toast(`Muted ${post.user.username}.`);
+          onClose();
+          onDeleted();
+        },
+      },
+    ] : []),
     { label: "Share to...", onClick: () => (onClose(), openShare(post)) },
     { label: "Copy link", onClick: copyLink },
     { label: "About this account", onClick: () => router.push(`/${post.user.username}`) },
@@ -174,6 +260,8 @@ export function PostCard({ post: initial, onRemove }: { post: Post; onRemove: (i
         </>
       )}
 
+      {post.music && <div className="mx-3 mt-2 flex items-center gap-2 rounded-xl bg-secondary px-3 py-2 text-sm"><Music size={16} /><div className="min-w-0 flex-1"><div className="truncate font-semibold">{post.music.title || "Original audio"}</div><div className="truncate text-xs text-muted">{post.music.artist}</div></div><audio controls preload="none" src={post.music.url} className="h-8 max-w-[180px]" /></div>}
+
       <div className="px-3 md:px-0">
         <div className={post.media.length > 1 ? "mt-1" : ""}>
           <ActionBar post={post} onLike={() => like()} onSave={save} onComment={open} />
@@ -195,7 +283,7 @@ export function PostCard({ post: initial, onRemove }: { post: Post; onRemove: (i
             {c}
           </div>
         ))}
-        <form
+        {!post.commentsDisabled && <form
           className="mt-2 flex items-center"
           onSubmit={(e) => {
             e.preventDefault();
@@ -210,7 +298,7 @@ export function PostCard({ post: initial, onRemove }: { post: Post; onRemove: (i
             maxLength={2200}
           />
           {comment.trim() && <button className="ml-2 font-semibold text-link hover:text-link-text">Post</button>}
-        </form>
+        </form>}
       </div>
 
       {menu && (

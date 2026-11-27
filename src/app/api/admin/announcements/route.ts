@@ -1,0 +1,6 @@
+import { route, jsonBody, HttpError } from "@/lib/server/http";
+import { all, run, now } from "@/lib/server/db";
+import { requireAdmin } from "@/lib/server/admin";
+export const GET = route(async () => { await requireAdmin(); return { announcements: all("SELECT id, title, body, active, created_at AS createdAt FROM announcements ORDER BY id DESC") }; });
+export const POST = route(async (req) => { const admin = await requireAdmin(); const b = await jsonBody<{ title?: string; body?: string }>(req); const title = String(b.title ?? "").trim().slice(0, 120); const body = String(b.body ?? "").trim().slice(0, 5000); if (!title || !body) throw new HttpError(400, "Title and body are required."); const id = run("INSERT INTO announcements (author_id, title, body, created_at) VALUES (?, ?, ?, ?)", admin.id, title, body, now()).id; return { id }; });
+export const PATCH = route(async (req) => { await requireAdmin(); const b = await jsonBody<{ id?: number; active?: boolean }>(req); if (!b.id || b.active === undefined) throw new HttpError(400, "Announcement id and active state are required."); run("UPDATE announcements SET active = ? WHERE id = ?", b.active ? 1 : 0, b.id); return { updated: true }; });

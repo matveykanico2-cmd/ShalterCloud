@@ -1,0 +1,3 @@
+import { intParam } from "@/lib/server/http";
+import { get, all } from "@/lib/server/db";
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) { const id = intParam((await params).id); const post = get("SELECT p.id, p.caption, p.created_at AS createdAt, u.username, u.name, u.avatar FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ? AND p.archived_at IS NULL", id); if (!post) return Response.json({ error: "Post not found." }, { status: 404 }); const media = all("SELECT url, kind FROM post_media WHERE post_id = ? ORDER BY position", id); return Response.json({ post, media }); }

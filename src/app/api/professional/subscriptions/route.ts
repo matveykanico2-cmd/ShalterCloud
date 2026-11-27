@@ -1,0 +1,6 @@
+import { route, jsonBody, HttpError } from "@/lib/server/http";
+import { all, run, now } from "@/lib/server/db";
+import { requireUser } from "@/lib/server/auth";
+export const GET = route(async () => { const me = await requireUser(); return { subscriptions: all("SELECT s.creator_id AS creatorId, u.username, s.tier, s.status, s.created_at AS createdAt FROM subscriptions s JOIN users u ON u.id = s.creator_id WHERE s.subscriber_id = ? OR s.creator_id = ?", me.id, me.id) }; });
+export const POST = route(async (req) => { const me = await requireUser(); const b = await jsonBody<{ creatorId?: number; tier?: string }>(req); if (!b.creatorId || b.creatorId === me.id) throw new HttpError(400, "A different creator is required."); run("INSERT INTO subscriptions (creator_id, subscriber_id, tier, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(creator_id, subscriber_id) DO UPDATE SET tier=excluded.tier, status='active'", b.creatorId, me.id, String(b.tier ?? "supporter").slice(0, 40), now()); return { active: true }; });
+export const DELETE = route(async (req) => { const me = await requireUser(); const creatorId = Number(new URL(req.url).searchParams.get("creatorId")); run("UPDATE subscriptions SET status='cancelled' WHERE creator_id = ? AND subscriber_id = ?", creatorId, me.id); return { cancelled: true }; });

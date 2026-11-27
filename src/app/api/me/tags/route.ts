@@ -1,0 +1,5 @@
+import { route, jsonBody, HttpError } from "@/lib/server/http";
+import { all, run } from "@/lib/server/db";
+import { requireUser } from "@/lib/server/auth";
+export const GET = route(async () => { const me = await requireUser(); return { tags: all("SELECT pt.post_id AS postId, pt.tagged_by AS taggedBy, pt.x, pt.y, pt.status, p.caption, u.username AS taggedByUsername FROM post_tags pt JOIN posts p ON p.id = pt.post_id JOIN users u ON u.id = pt.tagged_by WHERE pt.user_id = ? AND pt.status = 'pending' ORDER BY pt.created_at DESC", me.id) }; });
+export const PATCH = route(async (req) => { const me = await requireUser(); const b = await jsonBody<{ postId?: number; action?: string }>(req); const status = b.action === "accept" ? "approved" : b.action === "reject" ? "rejected" : ""; if (!b.postId || !status) throw new HttpError(400, "Invalid tag decision."); const result = run("UPDATE post_tags SET status = ? WHERE post_id = ? AND user_id = ? AND status = 'pending'", status, b.postId, me.id); if (!result.changes) throw new HttpError(404, "Pending tag not found."); return { status }; });

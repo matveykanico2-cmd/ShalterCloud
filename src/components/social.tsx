@@ -54,17 +54,20 @@ export function Caption({ user, text, clamp = true }: { user: UserLite; text: st
 export function FollowButton({
   username,
   isFollowing,
+  pending = false,
   onChange,
   variant = "button",
   followsYou = false,
 }: {
   username: string;
   isFollowing: boolean;
+  pending?: boolean;
   onChange?: (following: boolean) => void;
   variant?: "button" | "link";
   followsYou?: boolean;
 }) {
   const [following, setFollowing] = useState(isFollowing);
+  const [requested, setRequested] = useState(pending);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const { toast, refreshUnread } = useApp();
@@ -73,19 +76,23 @@ export function FollowButton({
     setBusy(true);
     setFollowing(value);
     try {
-      await api(`/api/users/${username}/follow`, { method: value ? "POST" : "DELETE" });
-      onChange?.(value);
+      const response = await api<{ requested?: boolean }>(`/api/users/${username}/follow`, { method: value ? "POST" : "DELETE" });
+      const isRequested = value && !!response.requested;
+      setRequested(isRequested);
+      setFollowing(value && !isRequested);
+      onChange?.(value && !isRequested);
       refreshUnread();
     } catch (e) {
       setFollowing(!value);
+      setRequested(false);
       toast((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
 
-  const click = () => (following ? setConfirm(true) : set(true));
-  const label = following ? "Following" : followsYou ? "Follow Back" : "Follow";
+  const click = () => (following ? setConfirm(true) : requested ? set(false) : set(true));
+  const label = following ? "Following" : requested ? "Requested" : followsYou ? "Follow Back" : "Follow";
 
   return (
     <>

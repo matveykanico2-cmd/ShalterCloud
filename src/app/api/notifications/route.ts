@@ -1,5 +1,5 @@
 import { route } from "@/lib/server/http";
-import { all, run } from "@/lib/server/db";
+import { all, get, run, now } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/auth";
 import { firstMedia, userLite } from "@/lib/server/queries";
 import type { Notification } from "@/lib/types";
@@ -28,7 +28,10 @@ export const GET = route(async () => {
     me.id,
     me.id,
   );
-  const notifications: Notification[] = rows.map((r) => ({
+  const settings = get<{ categories_json: string; quiet_until: number | null }>("SELECT categories_json, quiet_until FROM notification_settings WHERE user_id = ?", me.id);
+  const categories = JSON.parse(settings?.categories_json || "{}") as Record<string, boolean>;
+  const visible = settings?.quiet_until && settings.quiet_until > now() ? [] : rows.filter((row) => categories[row.type] !== false);
+  const notifications: Notification[] = visible.map((r) => ({
     id: r.id,
     type: r.type,
     text: r.text,
