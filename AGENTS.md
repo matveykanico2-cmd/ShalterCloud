@@ -465,7 +465,7 @@
 - Чек-лист синхронизирован по фактическому коду и проверкам: отмечены доказанные функции разделов 1–9, 11, 13–18, 20 и тестовые/инфраструктурные пункты 21; после realtime-этапа закрыты cookie-auth WebSocket, heartbeat, Direct-события с reconnect/fallback и голосовые/видеозвонки через существующий WebRTC flow.
 - Realtime-этап 2026-11-27: добавлены `server.mjs`, `src/lib/server/realtime.mjs`, relay сообщений/сигналов звонков, авторизация upgrade по `sg_session`, heartbeat и клиентское exponential reconnect. Проверки: `npm test` — 70/70, `npm run build` — успешно, `npm run test:e2e -- --workers=1` — 2/2, unauthenticated WS smoke на порту 3100 получил HTTP 401. Исправлен HMR regression: upgrade-запросы Next передаются встроенному обработчику Next.
 - Открыты только непроверенные или внешне зависимые пункты: лицензия, email/SMS delivery, восстановление пароля через delivery, групповые звонки, переводчики, Push delivery без VAPID, Email delivery, платные функции/платежи, партнёрские инструменты, AI/виртуальные аватары, Facebook/Threads OAuth и production STUN/TURN.
-- Review после push: `HEAD` и `origin/main` совпадают на `f5b2a4c`, рабочее дерево чистое; проверены Dockerfile, Push routes, persistence, секреты и checklist. Blocking defect не найден; Docker runtime smoke невозможен из-за доступа к Docker daemon.
+- Review после push 2026-11-27: `HEAD` и `origin/main` совпадают на `0f1f4e5`, рабочее дерево чистое; проверены custom server, WebSocket auth/reconnect, Direct broadcast, Docker runtime dependency, Push routes, persistence, секреты и checklist. Blocking defect не найден; Docker runtime smoke по-прежнему невозможен из-за доступа к Docker daemon.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
