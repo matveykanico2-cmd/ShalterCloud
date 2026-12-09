@@ -413,7 +413,7 @@ function Thread({ id }: { id: number }) {
         if (!stop && !lastId.current) setError(true);
       } finally {
         inFlight = false;
-        if (!stop) timer = setTimeout(poll, document.visibilityState === "hidden" ? 15000 : 3000);
+        if (!stop) timer = setTimeout(poll, 3000);
       }
     };
     const onRealtime = () => {
