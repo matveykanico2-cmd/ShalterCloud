@@ -380,13 +380,20 @@ function Thread({ id }: { id: number }) {
 
   useEffect(() => {
     // <Thread> is keyed by conversation id, so state starts fresh for each thread.
+    // Schedule the next poll only after the previous request finishes: slow RPC/API
+    // responses must never pile up and race each other.
     let stop = false;
+    let inFlight = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
+      if (stop || inFlight || document.visibilityState === "hidden") return;
+      inFlight = true;
       try {
         const d = await api<{ other: UserLite; messages: Message[]; ids: number[]; otherLastReadId: number }>(
           `/api/conversations/${id}/messages?after=${lastId.current}`,
         );
         if (stop) return;
+        setError(false);
         setOther(d.other);
         setOtherLastReadId(d.otherLastReadId);
         // Drop messages that were unsent; anything newer than the server's list was just sent and is kept.
@@ -402,17 +409,31 @@ function Thread({ id }: { id: number }) {
           refreshUnread();
         } else setMessages((m) => m ?? []);
       } catch {
-        if (!stop) setError(true);
+        // A temporary network failure must not discard an already-rendered conversation.
+        if (!stop && !lastId.current) setError(true);
+      } finally {
+        inFlight = false;
+        if (!stop) timer = setTimeout(poll, document.visibilityState === "hidden" ? 15000 : 3000);
       }
     };
-    poll();
-    const t = setInterval(poll, 2000);
-    const onRealtime = () => poll();
+    const onRealtime = () => {
+      if (timer) clearTimeout(timer);
+      void poll();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        if (timer) clearTimeout(timer);
+        void poll();
+      }
+    };
+    void poll();
     window.addEventListener("shalter:direct-update", onRealtime);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       stop = true;
-      clearInterval(t);
+      if (timer) clearTimeout(timer);
       window.removeEventListener("shalter:direct-update", onRealtime);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [id, refreshUnread]);
 
@@ -461,10 +482,10 @@ function Thread({ id }: { id: number }) {
     }
   };
 
-  if (error)
+  if (error && !other && !messages)
     return (
       <div className="flex h-full items-center justify-center text-muted">
-        This conversation isn&apos;t available.
+        Reconnecting… trying to restore this conversation.
       </div>
     );
   if (!other || !messages)
