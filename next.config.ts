@@ -13,8 +13,9 @@ const nextConfig: NextConfig = {
     return [{ source: "/(.*)", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "X-Frame-Options", value: "SAMEORIGIN" },
       { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(self)" },
-      { key: "Content-Security-Policy", value: `default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: ws: wss:; style-src 'self' 'unsafe-inline'; script-src ${scriptSrc}; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org` },
+      { key: "Content-Security-Policy", value: `default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: ws: wss:; style-src 'self' 'unsafe-inline'; script-src ${scriptSrc}; frame-ancestors 'self'` },
     ] }];
   },
 };
