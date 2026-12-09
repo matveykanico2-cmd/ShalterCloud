@@ -196,7 +196,7 @@ function CreateFlow({ onClose }: { onClose: () => void }) {
         )}
       </div>
 
-      <div className={`flex ${wide ? "h-[min(75vh,740px)] max-md:h-auto max-md:flex-col" : "h-[min(75vh,740px)]"}`}>
+      <div className={`flex ${wide ? "h-[min(75vh,740px)] max-md:h-auto max-md:flex-col" : mode === "story" && step === "preview" ? "h-[min(75vh,740px)] max-md:flex-col" : "h-[min(75vh,740px)]"}`}>
         {step === "pick" && (
           <div
             className={`flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center ${drag ? "bg-hover" : ""}`}
