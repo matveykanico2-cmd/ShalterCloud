@@ -110,7 +110,8 @@ function CreateFlow({ onClose }: { onClose: () => void }) {
     try {
       const form = new FormData();
       if (mode === "story") {
-        form.append("file", files[0].file);
+        const storyMedia = await processImage(files[0].file, edit);
+        form.append("file", storyMedia);
         form.append("text", storyText);
         form.append("link", storyLink); form.append("location", storyLocation); form.append("mention", storyMention); form.append("poll", storyPoll); form.append("audience", storyAudience); form.append("music", storyMusic); form.append("gif", storyGif); form.append("sticker", storySticker); form.append("question", storyQuestion); form.append("slider", storySlider); form.append("countdown", storyCountdown); form.append("drawing", storyDrawing); form.append("hiddenUsers", storyHiddenUsers);
         await api("/api/stories", { body: form });
@@ -236,16 +237,43 @@ function CreateFlow({ onClose }: { onClose: () => void }) {
         )}
 
         {(step === "preview" || step === "details") && (
-          <div className={`flex items-center justify-center bg-black ${wide ? "min-w-0 flex-1 max-md:aspect-square" : "flex-1"}`}>
-            <div className={mode === "story" ? "aspect-[9/16] h-full" : "h-full w-full"}>
+          <div className={`relative flex min-h-0 items-center justify-center bg-black ${wide ? "min-w-0 flex-1 max-md:aspect-square" : mode === "story" ? "min-w-0 flex-1 max-md:min-h-[38vh]" : "flex-1"}`}>
+            <div className={mode === "story" ? "relative aspect-[9/16] h-full max-h-full max-w-full" : "h-full w-full"}>
               <div className="h-full w-full" style={{ filter: filterCss(edit) }}>
                 <MediaCarousel media={files.map((f) => ({ url: f.url, kind: f.kind }))} fit="contain" dotsInside />
               </div>
+              {mode === "story" && storyText.trim() && <div className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 break-words text-center text-2xl font-bold text-white [text-shadow:0_2px_12px_rgba(0,0,0,.9)]">{storyText}</div>}
+              {mode === "story" && storySticker && <div className="pointer-events-none absolute bottom-8 left-0 right-0 text-center text-5xl drop-shadow-lg">{storySticker}</div>}
             </div>
           </div>
         )}
 
-        {step === "preview" && mode === "story" && <div className="absolute bottom-4 left-4 right-4 max-h-[45%] space-y-2 overflow-y-auto rounded-2xl bg-black/60 p-3 text-white"><input value={storyText} onChange={(e) => setStoryText(e.target.value.slice(0, 1000))} placeholder="Add story text" className="w-full rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /><div className="grid grid-cols-2 gap-2"><input value={storyLink} onChange={(e) => setStoryLink(e.target.value)} placeholder="Link" className="rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /><input value={storyLocation} onChange={(e) => setStoryLocation(e.target.value)} placeholder="Location" className="rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /><input value={storyMention} onChange={(e) => setStoryMention(e.target.value)} placeholder="Mention username" className="rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /><input value={storyPoll} onChange={(e) => setStoryPoll(e.target.value)} placeholder="Poll: question|yes|no" className="rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /><input value={storyQuestion} onChange={(e) => setStoryQuestion(e.target.value)} placeholder="Question" className="rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /><input value={storySlider} onChange={(e) => setStorySlider(e.target.value)} placeholder="Emoji slider" className="rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /><input value={storyCountdown} onChange={(e) => setStoryCountdown(e.target.value)} placeholder="Countdown ISO date" className="rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /><input value={storySticker} onChange={(e) => setStorySticker(e.target.value)} placeholder="Sticker / emoji" className="rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /><input value={storyGif} onChange={(e) => setStoryGif(e.target.value)} placeholder="GIF URL" className="rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /><input value={storyMusic} onChange={(e) => setStoryMusic(e.target.value)} placeholder="Music URL" className="rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /><input value={storyDrawing} onChange={(e) => setStoryDrawing(e.target.value)} placeholder="Drawing data" className="rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /><input value={storyHiddenUsers} onChange={(e) => setStoryHiddenUsers(e.target.value)} placeholder="Hide from usernames" className="rounded-lg bg-white/10 px-3 py-2 outline-none placeholder:text-white/70" /></div><select value={storyAudience} onChange={(e) => setStoryAudience(e.target.value as "followers" | "close_friends")} className="rounded-lg bg-white/10 px-3 py-2"><option value="followers">Followers</option><option value="close_friends">Close friends</option></select></div>}
+        {step === "preview" && mode === "story" && (
+          <aside className="flex w-[290px] shrink-0 flex-col gap-3 overflow-y-auto border-l border-separator p-3 text-sm max-md:max-h-[40%] max-md:w-full max-md:border-l-0 max-md:border-t">
+            <label className="space-y-1"><span className="font-semibold">Text on story</span><textarea value={storyText} onChange={(e) => setStoryText(e.target.value.slice(0, 1000))} placeholder="Write something…" rows={2} className="w-full resize-none rounded-lg bg-field px-3 py-2 outline-none" /></label>
+            <label className="space-y-1"><span className="font-semibold">Audience</span><select value={storyAudience} onChange={(e) => setStoryAudience(e.target.value as "followers" | "close_friends")} className="w-full rounded-lg bg-field px-3 py-2"><option value="followers">Followers</option><option value="close_friends">Close friends</option></select></label>
+            <div className="space-y-2 rounded-xl bg-field p-3"><div className="font-semibold">Photo editing</div>
+              <label className="flex items-center justify-between gap-2">Crop<select value={edit.crop} onChange={(e) => setEdit({ ...edit, crop: e.target.value as EditSettings["crop"] })} className="rounded-lg bg-bg px-2 py-1"><option value="original">Original</option><option value="square">Square</option></select></label>
+              <label className="flex items-center justify-between gap-2">Filter<select value={edit.filter} onChange={(e) => setEdit({ ...edit, filter: e.target.value as EditSettings["filter"] })} className="rounded-lg bg-bg px-2 py-1"><option value="none">None</option><option value="warm">Warm</option><option value="sepia">Sepia</option><option value="grayscale">Grayscale</option></select></label>
+              <label className="block">Brightness<input type="range" min="50" max="150" value={edit.brightness} onChange={(e) => setEdit({ ...edit, brightness: Number(e.target.value) })} className="w-full" /></label>
+              <label className="block">Contrast<input type="range" min="50" max="150" value={edit.contrast} onChange={(e) => setEdit({ ...edit, contrast: Number(e.target.value) })} className="w-full" /></label>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input value={storyLink} onChange={(e) => setStoryLink(e.target.value)} placeholder="Link" className="min-w-0 rounded-lg bg-field px-2 py-2" />
+              <input value={storyLocation} onChange={(e) => setStoryLocation(e.target.value)} placeholder="Location" className="min-w-0 rounded-lg bg-field px-2 py-2" />
+              <input value={storyMention} onChange={(e) => setStoryMention(e.target.value)} placeholder="@Mention" className="min-w-0 rounded-lg bg-field px-2 py-2" />
+              <input value={storySticker} onChange={(e) => setStorySticker(e.target.value)} placeholder="Emoji sticker" className="min-w-0 rounded-lg bg-field px-2 py-2" />
+              <input value={storyPoll} onChange={(e) => setStoryPoll(e.target.value)} placeholder="Poll: question|yes|no" className="min-w-0 rounded-lg bg-field px-2 py-2" />
+              <input value={storyQuestion} onChange={(e) => setStoryQuestion(e.target.value)} placeholder="Question" className="min-w-0 rounded-lg bg-field px-2 py-2" />
+              <input value={storySlider} onChange={(e) => setStorySlider(e.target.value)} placeholder="Emoji slider" className="min-w-0 rounded-lg bg-field px-2 py-2" />
+              <input value={storyCountdown} onChange={(e) => setStoryCountdown(e.target.value)} placeholder="Countdown date" className="min-w-0 rounded-lg bg-field px-2 py-2" />
+              <input value={storyGif} onChange={(e) => setStoryGif(e.target.value)} placeholder="GIF URL" className="min-w-0 rounded-lg bg-field px-2 py-2" />
+              <input value={storyMusic} onChange={(e) => setStoryMusic(e.target.value)} placeholder="Music URL" className="min-w-0 rounded-lg bg-field px-2 py-2" />
+              <input value={storyDrawing} onChange={(e) => setStoryDrawing(e.target.value)} placeholder="Drawing data" className="min-w-0 rounded-lg bg-field px-2 py-2" />
+              <input value={storyHiddenUsers} onChange={(e) => setStoryHiddenUsers(e.target.value)} placeholder="Hide usernames" className="min-w-0 rounded-lg bg-field px-2 py-2" />
+            </div>
+          </aside>
+        )}
 
         {step === "details" && (
           <div className="flex w-full flex-col border-l border-separator md:w-[340px]">
